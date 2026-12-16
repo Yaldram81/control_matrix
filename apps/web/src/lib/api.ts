@@ -40,12 +40,42 @@ export interface TenantUser {
   createdAt: string;
 }
 
+export interface ProcessRef {
+  id: string;
+  code: string;
+  name: string;
+  entity: { id?: string; code: string; name: string };
+}
+
+export interface BusinessProcessItem {
+  id: string;
+  entityId: string;
+  code: string;
+  name: string;
+  description: string | null;
+  inScopeSox: boolean;
+  owner: { id: string; name: string } | null;
+  entity?: { id: string; code: string; name: string };
+  _count?: { risks: number; controls: number };
+}
+
+export interface OrgEntityItem {
+  id: string;
+  code: string;
+  name: string;
+  region: string | null;
+  description: string | null;
+  processes: BusinessProcessItem[];
+}
+
 export interface RiskItem {
   id: string;
   refId: string;
   title: string;
   description: string | null;
   category: RiskCategory;
+  processId: string | null;
+  process?: ProcessRef | null;
   ownerId: string | null;
   owner?: { id: string; name: string } | null;
   likelihood: number;
@@ -71,6 +101,8 @@ export interface ControlItem {
   nature: ControlNature;
   frequency: ControlFrequency;
   isKey: boolean;
+  processId: string | null;
+  process?: ProcessRef | null;
   ownerId: string | null;
   owner?: { id: string; name: string } | null;
   status: ControlStatus;

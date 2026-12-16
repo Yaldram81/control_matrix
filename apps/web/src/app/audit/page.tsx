@@ -51,9 +51,14 @@ export default function AuditPage() {
     <AppShell
       title="Immutable Audit Trail"
       actions={
-        <button type="button" className="btn btn-primary" disabled={verifying} onClick={() => void runVerify()}>
-          {verifying ? 'Verifying…' : 'Verify Hash Chain'}
-        </button>
+        <>
+          <a href="/api/rcm/export?scope=audit" className="btn">
+            Export CSV
+          </a>
+          <button type="button" className="btn btn-primary" disabled={verifying} onClick={() => void runVerify()}>
+            {verifying ? 'Verifying…' : 'Verify Hash Chain'}
+          </button>
+        </>
       }
     >
       {error ? <div className="alert alert-error">{error}</div> : null}

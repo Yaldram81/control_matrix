@@ -83,6 +83,7 @@ const riskBase = z.object({
   title: text(200),
   description: optionalText(5000),
   category: z.enum(RISK_CATEGORIES),
+  processId: uuid.nullable().optional(),
   ownerId: uuid.nullable().optional(),
   likelihood: scale,
   impact: scale,
@@ -136,6 +137,7 @@ const controlBase = z.object({
   nature: z.enum(CONTROL_NATURES),
   frequency: z.enum(CONTROL_FREQUENCIES),
   isKey: z.boolean().default(false),
+  processId: uuid.nullable().optional(),
   ownerId: uuid.nullable().optional(),
   status: z.enum(CONTROL_STATUSES).default('DRAFT'),
 });
@@ -313,6 +315,39 @@ export const updatePbcSchema = z
   .strict()
   .refine((v) => Object.keys(v).length > 0, 'No changes supplied');
 export type UpdatePbcInput = z.infer<typeof updatePbcSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Organisation Entities & Business Processes                           */
+/* ------------------------------------------------------------------ */
+
+export const createOrgEntitySchema = z
+  .object({
+    code: text(24),
+    name: text(120),
+    region: optionalText(80),
+    description: optionalText(2000),
+  })
+  .strict();
+export type CreateOrgEntityInput = z.infer<typeof createOrgEntitySchema>;
+
+export const createBusinessProcessSchema = z
+  .object({
+    entityId: uuid,
+    code: text(24),
+    name: text(120),
+    description: optionalText(2000),
+    ownerId: uuid.nullable().optional(),
+    inScopeSox: z.boolean().default(false),
+  })
+  .strict();
+export type CreateBusinessProcessInput = z.infer<typeof createBusinessProcessSchema>;
+
+export const csvImportSchema = z
+  .object({
+    csv: z.string().min(1).max(500_000),
+  })
+  .strict();
+export type CsvImportInput = z.infer<typeof csvImportSchema>;
 
 /* ------------------------------------------------------------------ */
 /* Query params                                                         */

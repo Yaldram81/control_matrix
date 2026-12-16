@@ -74,6 +74,7 @@ Visit `http://127.0.0.1:3000/register` to create your first tenant and admin acc
 | `pnpm test` | Run unit tests (domain scoring/schemas, CSRF, password hashing, audit hash chain) |
 | `pnpm db:migrate` | Apply Prisma migrations using the privileged migrator role |
 | `pnpm db:seed` | Seed global frameworks (COSO, ISO 27001, SOC 2, NIST CSF, SOX ITGC) |
+| `pnpm db:seed:demo` | Seed an opt-in local demo tenant (`Acme Global Financial`) with sample RCM, tests & issues |
 
 ## Security highlights
 

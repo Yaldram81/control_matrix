@@ -5,11 +5,15 @@ import { AuditService } from '../audit/audit.service';
 import { AuthContext } from '../common/auth-context';
 import { diff } from '../common/diff';
 import { nextRefId } from '../common/ref-id';
+import { OrgService } from '../org/org.module';
 import { PrismaService } from '../prisma/prisma.module';
 import { withScores } from '../risks/risks.service';
 import { UsersService } from '../users/users.module';
 
 const OWNER = { select: { id: true, name: true } } as const;
+const PROCESS = { select: { id: true, code: true, name: true, entity: { select: { code: true, name: true } } } } as const;
+
+export type ControlListQuery = ListQuery & { status?: string; nature?: string; processId?: string };
 
 @Injectable()
 export class ControlsService {
@@ -17,11 +21,15 @@ export class ControlsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly users: UsersService,
+    private readonly org: OrgService,
   ) {}
 
-  async list(tenantId: string, q: ListQuery) {
+  async list(tenantId: string, q: ControlListQuery) {
     const where: Prisma.ControlWhereInput = {
       tenantId,
+      ...(q.status ? { status: q.status as Prisma.EnumControlStatusFilter['equals'] } : {}),
+      ...(q.nature ? { nature: q.nature as Prisma.EnumControlNatureFilter['equals'] } : {}),
+      ...(q.processId ? { processId: q.processId } : {}),
       ...(q.search
         ? {
             OR: [
@@ -35,7 +43,7 @@ export class ControlsService {
       this.prisma.control.count({ where }),
       this.prisma.control.findMany({
         where,
-        include: { owner: OWNER, _count: { select: { risks: true, requirements: true } } },
+        include: { owner: OWNER, process: PROCESS, _count: { select: { risks: true, requirements: true } } },
         orderBy: { refId: 'asc' },
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
@@ -85,10 +93,18 @@ export class ControlsService {
 
   async create(auth: AuthContext, input: CreateControlInput) {
     await this.users.assertTenantUser(auth.tenantId, input.ownerId);
+    await this.org.assertTenantProcess(auth.tenantId, input.processId);
     return this.prisma.$transaction(async (tx) => {
       const refId = await nextRefId(tx, auth.tenantId, 'control', 'C');
       const control = await tx.control.create({
-        data: { ...input, ownerId: input.ownerId ?? null, refId, tenantId: auth.tenantId, createdById: auth.userId },
+        data: {
+          ...input,
+          ownerId: input.ownerId ?? null,
+          processId: input.processId ?? null,
+          refId,
+          tenantId: auth.tenantId,
+          createdById: auth.userId,
+        },
       });
       await this.audit.record(tx, {
         tenantId: auth.tenantId,
@@ -105,6 +121,7 @@ export class ControlsService {
   async update(auth: AuthContext, id: string, input: UpdateControlInput) {
     const existing = await this.findOwned(auth.tenantId, id);
     if (input.ownerId !== undefined) await this.users.assertTenantUser(auth.tenantId, input.ownerId);
+    if (input.processId !== undefined) await this.org.assertTenantProcess(auth.tenantId, input.processId);
     const changes = diff(existing, input);
     if (!changes.changed) return existing;
 

@@ -13,13 +13,21 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { Modal } from '@/components/Modal';
 import { RatingBadge } from '@/components/RatingBadge';
-import { ApiError, apiFetch, type Paginated, type RiskItem, type TenantUser } from '@/lib/api';
+import {
+  ApiError,
+  apiFetch,
+  type BusinessProcessItem,
+  type Paginated,
+  type RiskItem,
+  type TenantUser,
+} from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 
 interface RiskFormState {
   title: string;
   description: string;
   category: RiskCategory;
+  processId: string;
   ownerId: string;
   likelihood: number;
   impact: number;
@@ -33,6 +41,7 @@ const EMPTY_FORM: RiskFormState = {
   title: '',
   description: '',
   category: 'OPERATIONAL',
+  processId: '',
   ownerId: '',
   likelihood: 3,
   impact: 3,
@@ -42,13 +51,21 @@ const EMPTY_FORM: RiskFormState = {
   status: 'OPEN',
 };
 
+const SAMPLE_RISK_CSV =
+  'Title,Category,Likelihood,Impact,ResidualLikelihood,ResidualImpact,Treatment,Status,ProcessCode\n' +
+  '"Unauthorised wire transfer",FRAUD,4,5,2,4,MITIGATE,OPEN,\n' +
+  '"Unpatched internet-facing server",IT,4,4,2,3,MITIGATE,OPEN,';
+
 export default function RisksPage() {
   const { can } = useAuth();
   const canWrite = can('risk:write');
 
   const [risks, setRisks] = useState<RiskItem[]>([]);
   const [users, setUsers] = useState<TenantUser[]>([]);
+  const [processes, setProcesses] = useState<BusinessProcessItem[]>([]);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,11 +77,19 @@ export default function RisksPage() {
 
   const [archiving, setArchiving] = useState<RiskItem | null>(null);
 
+  const [importOpen, setImportOpen] = useState(false);
+  const [csvText, setCsvText] = useState(SAMPLE_RISK_CSV);
+  const [importResult, setImportResult] = useState<{ imported: number; errors: Array<{ row: number; message: string }> } | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      if (categoryFilter) params.set('category', categoryFilter);
+      if (statusFilter) params.set('status', statusFilter);
+      const qs = params.toString() ? `?${params.toString()}` : '';
       const res = await apiFetch<Paginated<RiskItem>>(`/risks${qs}`);
       setRisks(res.items);
     } catch (err) {
@@ -72,7 +97,7 @@ export default function RisksPage() {
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [search, categoryFilter, statusFilter]);
 
   useEffect(() => {
     void load();
@@ -82,6 +107,11 @@ export default function RisksPage() {
     if (can('user:read')) {
       apiFetch<TenantUser[]>('/users')
         .then((u) => setUsers(u.filter((x) => x.isActive)))
+        .catch(() => undefined);
+    }
+    if (can('org:read')) {
+      apiFetch<BusinessProcessItem[]>('/org/processes')
+        .then((p) => setProcesses(p))
         .catch(() => undefined);
     }
   }, [can]);
@@ -99,6 +129,7 @@ export default function RisksPage() {
       title: r.title,
       description: r.description ?? '',
       category: r.category,
+      processId: r.processId ?? '',
       ownerId: r.ownerId ?? '',
       likelihood: r.likelihood,
       impact: r.impact,
@@ -120,6 +151,7 @@ export default function RisksPage() {
         title: form.title,
         description: form.description || undefined,
         category: form.category,
+        processId: form.processId || null,
         ownerId: form.ownerId || null,
         likelihood: Number(form.likelihood),
         impact: Number(form.impact),
@@ -161,29 +193,94 @@ export default function RisksPage() {
     }
   }
 
+  async function onImport(e: FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    setImportResult(null);
+    setSaving(true);
+    try {
+      const res = await apiFetch<{ imported: number; errors: Array<{ row: number; message: string }> }>(
+        '/rcm/import/risks',
+        { method: 'POST', body: { csv: csvText } },
+      );
+      setImportResult(res);
+      if (res.imported > 0) await load();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Import failed');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <AppShell
       title="Risk Register"
       actions={
-        canWrite ? (
-          <button type="button" className="btn btn-primary" onClick={openCreate}>
-            + New Risk
-          </button>
-        ) : null
+        <>
+          <a href="/api/rcm/export?scope=risks" className="btn">
+            Export CSV
+          </a>
+          {canWrite ? (
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setFormError(null);
+                  setImportResult(null);
+                  setImportOpen(true);
+                }}
+              >
+                Import CSV
+              </button>
+              <button type="button" className="btn btn-primary" onClick={openCreate}>
+                + New Risk
+              </button>
+            </>
+          ) : null}
+        </>
       }
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
 
       <div className="card">
         <div className="row-between toolbar">
-          <input
-            type="search"
-            className="input search-input"
-            placeholder="Search by ref ID or title…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search risks"
-          />
+          <div className="row">
+            <input
+              type="search"
+              className="input search-input"
+              placeholder="Search by ref ID or title…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search risks"
+            />
+            <select
+              className="select search-input"
+              aria-label="Filter by category"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+            >
+              <option value="">All categories</option>
+              {RISK_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {humanize(c)}
+                </option>
+              ))}
+            </select>
+            <select
+              className="select search-input"
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">All statuses</option>
+              {RISK_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {humanize(s)}
+                </option>
+              ))}
+            </select>
+          </div>
           <span className="muted">{risks.length} risk(s)</span>
         </div>
 
@@ -191,14 +288,14 @@ export default function RisksPage() {
           {loading ? (
             <div className="empty-state">Loading risks…</div>
           ) : risks.length === 0 ? (
-            <div className="empty-state">No risks recorded yet.</div>
+            <div className="empty-state">No risks match your filter.</div>
           ) : (
             <table className="table">
               <thead>
                 <tr>
                   <th>Ref</th>
                   <th>Title</th>
-                  <th>Category</th>
+                  <th>Process / Category</th>
                   <th>Inherent</th>
                   <th>Residual</th>
                   <th>Controls</th>
@@ -214,7 +311,14 @@ export default function RisksPage() {
                       <strong>{r.title}</strong>
                       {r.owner ? <div className="muted">Owner: {r.owner.name}</div> : null}
                     </td>
-                    <td>{humanize(r.category)}</td>
+                    <td>
+                      {humanize(r.category)}
+                      {r.process ? (
+                        <div className="muted">
+                          <span className="mono">{r.process.code}</span> {r.process.name}
+                        </div>
+                      ) : null}
+                    </td>
                     <td>
                       <RatingBadge rating={r.inherentRating} score={r.inherentScore} />
                     </td>
@@ -289,21 +393,39 @@ export default function RisksPage() {
             </div>
 
             <div className="field">
-              <label htmlFor="risk-owner">Owner</label>
+              <label htmlFor="risk-proc">Business process</label>
               <select
-                id="risk-owner"
+                id="risk-proc"
                 className="select"
-                value={form.ownerId}
-                onChange={(e) => setForm({ ...form, ownerId: e.target.value })}
+                value={form.processId}
+                onChange={(e) => setForm({ ...form, processId: e.target.value })}
               >
-                <option value="">Unassigned</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
+                <option value="">None</option>
+                {processes.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.entity?.code ? `${p.entity.code} / ` : ''}
+                    {p.code} — {p.name}
                   </option>
                 ))}
               </select>
             </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="risk-owner">Owner</label>
+            <select
+              id="risk-owner"
+              className="select"
+              value={form.ownerId}
+              onChange={(e) => setForm({ ...form, ownerId: e.target.value })}
+            >
+              <option value="">Unassigned</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="form-grid-2">
@@ -416,6 +538,45 @@ export default function RisksPage() {
             </button>
             <button type="button" className="btn" onClick={() => setModalOpen(false)}>
               Cancel
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal title="Bulk Import Risks (CSV)" open={importOpen} onClose={() => setImportOpen(false)}>
+        {formError ? <div className="alert alert-error">{formError}</div> : null}
+        {importResult ? (
+          <div className={`alert ${importResult.errors.length === 0 ? 'alert-success' : 'alert-error'}`}>
+            Imported {importResult.imported} risk(s).
+            {importResult.errors.length > 0 ? (
+              <ul>
+                {importResult.errors.map((er, idx) => (
+                  <li key={idx}>
+                    Row {er.row}: {er.message}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+        <form onSubmit={onImport}>
+          <div className="field">
+            <label htmlFor="csv-risks">Paste CSV (up to 250 rows)</label>
+            <textarea
+              id="csv-risks"
+              className="textarea mono"
+              rows={8}
+              required
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+            />
+          </div>
+          <div className="row">
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Importing…' : 'Import Risks'}
+            </button>
+            <button type="button" className="btn" onClick={() => setImportOpen(false)}>
+              Close
             </button>
           </div>
         </form>

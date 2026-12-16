@@ -3,9 +3,11 @@
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   humanize,
+  ISSUE_SEVERITIES,
   SAMPLE_RESULTS,
   SAMPLING_METHODS,
   TEST_TYPES,
+  type IssueSeverity,
   type SampleResult,
   type SamplingMethod,
   type TestType,
@@ -15,6 +17,7 @@ import { Modal } from '@/components/Modal';
 import {
   ApiError,
   apiFetch,
+  apiUpload,
   type ControlItem,
   type ControlTestDetail,
   type ControlTestItem,
@@ -53,6 +56,16 @@ export default function TestsPage() {
 
   const [reviewModal, setReviewModal] = useState<ControlTestDetail | null>(null);
   const [reviewNotes, setReviewNotes] = useState('');
+
+  const [issueModal, setIssueModal] = useState<ControlTestDetail | null>(null);
+  const [issueTitle, setIssueTitle] = useState('');
+  const [issueSeverity, setIssueSeverity] = useState<IssueSeverity>('CONTROL_DEFICIENCY');
+  const [issueRootCause, setIssueRootCause] = useState('');
+  const [issueDueDate, setIssueDueDate] = useState('');
+
+  const [evModal, setEvModal] = useState<ControlTestDetail | null>(null);
+  const [evTitle, setEvTitle] = useState('');
+  const [evFile, setEvFile] = useState<File | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -186,6 +199,61 @@ export default function TestsPage() {
     }
   }
 
+  async function onRaiseIssue(e: FormEvent) {
+    e.preventDefault();
+    if (!issueModal) return;
+    setFormError(null);
+    setSaving(true);
+    try {
+      await apiFetch('/issues', {
+        method: 'POST',
+        body: {
+          title: issueTitle,
+          severity: issueSeverity,
+          source: 'CONTROL_TEST',
+          controlId: issueModal.controlId,
+          controlTestId: issueModal.id,
+          rootCause: issueRootCause || undefined,
+          dueDate: issueDueDate || null,
+        },
+      });
+      const id = issueModal.id;
+      setIssueModal(null);
+      setIssueTitle('');
+      setIssueRootCause('');
+      setIssueDueDate('');
+      await Promise.all([load(), loadDetail(id)]);
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Unable to raise issue');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onAttachEvidence(e: FormEvent) {
+    e.preventDefault();
+    if (!evModal || !evFile) return;
+    setFormError(null);
+    setSaving(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', evFile);
+      fd.append('controlId', evModal.controlId);
+      fd.append('controlTestId', evModal.id);
+      if (evTitle.trim()) fd.append('title', evTitle.trim());
+      await apiUpload('/evidence', fd);
+      const id = evModal.id;
+      setEvModal(null);
+      setEvTitle('');
+      setEvFile(null);
+      await Promise.all([load(), loadDetail(id)]);
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Unable to upload evidence');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function badgeForStatus(status: ControlTestItem['status']) {
     if (status === 'APPROVED') return 'badge-low';
     if (status === 'IN_REVIEW') return 'badge-blue';
@@ -307,6 +375,33 @@ export default function TestsPage() {
                                     ) : null}
                                   </div>
                                   <div className="row">
+                                    {can('evidence:write') ? (
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        onClick={() => {
+                                          setFormError(null);
+                                          setEvTitle(`${detail.refId} Workpaper Evidence`);
+                                          setEvFile(null);
+                                          setEvModal(detail);
+                                        }}
+                                      >
+                                        + Attach Evidence
+                                      </button>
+                                    ) : null}
+                                    {can('issue:write') ? (
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm"
+                                        onClick={() => {
+                                          setFormError(null);
+                                          setIssueTitle(`Exception in ${detail.control.refId} (${detail.periodLabel})`);
+                                          setIssueModal(detail);
+                                        }}
+                                      >
+                                        + Raise Issue
+                                      </button>
+                                    ) : null}
                                     {canWrite && (detail.status === 'IN_PROGRESS' || detail.status === 'PLANNED') ? (
                                       <button
                                         type="button"
@@ -394,6 +489,42 @@ export default function TestsPage() {
                                     ))}
                                   </tbody>
                                 </table>
+
+                                <div className="two-col">
+                                  <div>
+                                    <strong>Attached Evidence ({detail.evidences.length})</strong>
+                                    <div className="pill-list">
+                                      {detail.evidences.length === 0 ? (
+                                        <span className="muted">No evidence attached</span>
+                                      ) : (
+                                        detail.evidences.map((ev) => (
+                                          <a
+                                            key={ev.id}
+                                            className="pill"
+                                            href={`/api/evidence/${ev.id}/download`}
+                                            title={`SHA-256: ${ev.sha256}`}
+                                          >
+                                            <span className="mono">{ev.refId}</span> {ev.originalName}
+                                          </a>
+                                        ))
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div>
+                                    <strong>Linked Issues ({detail.issues.length})</strong>
+                                    <div className="pill-list">
+                                      {detail.issues.length === 0 ? (
+                                        <span className="muted">No issues raised</span>
+                                      ) : (
+                                        detail.issues.map((iss) => (
+                                          <span key={iss.id} className="pill">
+                                            <span className="mono">{iss.refId}</span> {iss.title} ({humanize(iss.status)})
+                                          </span>
+                                        ))
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
                               </div>
                             )}
                           </td>
@@ -589,6 +720,110 @@ export default function TestsPage() {
             Cancel
           </button>
         </div>
+      </Modal>
+
+      <Modal
+        title={`Raise Issue from ${issueModal?.refId ?? ''}`}
+        open={Boolean(issueModal)}
+        onClose={() => setIssueModal(null)}
+      >
+        {formError ? <div className="alert alert-error">{formError}</div> : null}
+        <form onSubmit={onRaiseIssue}>
+          <div className="field">
+            <label htmlFor="ti-title">Issue title</label>
+            <input
+              id="ti-title"
+              className="input"
+              required
+              maxLength={200}
+              value={issueTitle}
+              onChange={(e) => setIssueTitle(e.target.value)}
+            />
+          </div>
+          <div className="form-grid-2">
+            <div className="field">
+              <label htmlFor="ti-sev">Deficiency classification</label>
+              <select
+                id="ti-sev"
+                className="select"
+                value={issueSeverity}
+                onChange={(e) => setIssueSeverity(e.target.value as IssueSeverity)}
+              >
+                {ISSUE_SEVERITIES.map((s) => (
+                  <option key={s} value={s}>
+                    {humanize(s)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="ti-due">Target remediation date</label>
+              <input
+                id="ti-due"
+                type="date"
+                className="input"
+                value={issueDueDate}
+                onChange={(e) => setIssueDueDate(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="ti-rc">Root cause</label>
+            <textarea
+              id="ti-rc"
+              className="textarea"
+              value={issueRootCause}
+              onChange={(e) => setIssueRootCause(e.target.value)}
+            />
+          </div>
+          <div className="row">
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Logging…' : 'Create Linked Issue'}
+            </button>
+            <button type="button" className="btn" onClick={() => setIssueModal(null)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        title={`Attach Evidence to ${evModal?.refId ?? ''}`}
+        open={Boolean(evModal)}
+        onClose={() => setEvModal(null)}
+      >
+        {formError ? <div className="alert alert-error">{formError}</div> : null}
+        <form onSubmit={onAttachEvidence}>
+          <div className="field">
+            <label htmlFor="te-file">Evidence file (PDF, PNG, JPEG, CSV, TXT — max 10 MB)</label>
+            <input
+              id="te-file"
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,.csv,.txt"
+              className="input"
+              required
+              onChange={(e) => setEvFile(e.target.files?.[0] ?? null)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="te-title">Title</label>
+            <input
+              id="te-title"
+              className="input"
+              maxLength={200}
+              value={evTitle}
+              onChange={(e) => setEvTitle(e.target.value)}
+            />
+          </div>
+          <div className="row">
+            <button type="submit" className="btn btn-primary" disabled={saving || !evFile}>
+              {saving ? 'Uploading…' : 'Upload & Seal'}
+            </button>
+            <button type="button" className="btn" onClick={() => setEvModal(null)}>
+              Cancel
+            </button>
+          </div>
+        </form>
       </Modal>
     </AppShell>
   );

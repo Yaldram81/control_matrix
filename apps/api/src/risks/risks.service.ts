@@ -6,6 +6,7 @@ import { AuthContext } from '../common/auth-context';
 import { diff } from '../common/diff';
 import { nextRefId } from '../common/ref-id';
 import { PrismaService } from '../prisma/prisma.module';
+import { OrgService } from '../org/org.module';
 import { UsersService } from '../users/users.module';
 
 type ScorableRisk = { likelihood: number; impact: number; residualLikelihood: number | null; residualImpact: number | null };
@@ -24,6 +25,9 @@ export function withScores<T extends ScorableRisk>(risk: T) {
 }
 
 const OWNER = { select: { id: true, name: true } } as const;
+const PROCESS = { select: { id: true, code: true, name: true, entity: { select: { code: true, name: true } } } } as const;
+
+export type RiskListQuery = ListQuery & { category?: string; status?: string; processId?: string };
 
 @Injectable()
 export class RisksService {
@@ -31,12 +35,16 @@ export class RisksService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly users: UsersService,
+    private readonly org: OrgService,
   ) {}
 
-  async list(tenantId: string, q: ListQuery) {
+  async list(tenantId: string, q: RiskListQuery) {
     const where: Prisma.RiskWhereInput = {
       tenantId,
       archivedAt: null,
+      ...(q.category ? { category: q.category as Prisma.EnumRiskCategoryFilter['equals'] } : {}),
+      ...(q.status ? { status: q.status as Prisma.EnumRiskStatusFilter['equals'] } : {}),
+      ...(q.processId ? { processId: q.processId } : {}),
       ...(q.search
         ? {
             OR: [
@@ -50,7 +58,7 @@ export class RisksService {
       this.prisma.risk.count({ where }),
       this.prisma.risk.findMany({
         where,
-        include: { owner: OWNER, _count: { select: { controls: true } } },
+        include: { owner: OWNER, process: PROCESS, _count: { select: { controls: true } } },
         orderBy: { refId: 'asc' },
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
@@ -64,6 +72,7 @@ export class RisksService {
       where: { id, tenantId, archivedAt: null },
       include: {
         owner: OWNER,
+        process: PROCESS,
         controls: {
           include: { control: { select: { id: true, refId: true, title: true, status: true, isKey: true, nature: true } } },
           orderBy: { createdAt: 'asc' },
@@ -76,10 +85,18 @@ export class RisksService {
 
   async create(auth: AuthContext, input: CreateRiskInput) {
     await this.users.assertTenantUser(auth.tenantId, input.ownerId);
+    await this.org.assertTenantProcess(auth.tenantId, input.processId);
     return this.prisma.$transaction(async (tx) => {
       const refId = await nextRefId(tx, auth.tenantId, 'risk', 'R');
       const risk = await tx.risk.create({
-        data: { ...input, ownerId: input.ownerId ?? null, refId, tenantId: auth.tenantId, createdById: auth.userId },
+        data: {
+          ...input,
+          ownerId: input.ownerId ?? null,
+          processId: input.processId ?? null,
+          refId,
+          tenantId: auth.tenantId,
+          createdById: auth.userId,
+        },
       });
       await this.audit.record(tx, {
         tenantId: auth.tenantId,
@@ -101,6 +118,7 @@ export class RisksService {
     const issue = residualIssue(merged);
     if (issue) throw new BadRequestException({ message: 'Validation failed', errors: [{ path: 'residualLikelihood', message: issue }] });
     if (input.ownerId !== undefined) await this.users.assertTenantUser(auth.tenantId, input.ownerId);
+    if (input.processId !== undefined) await this.org.assertTenantProcess(auth.tenantId, input.processId);
 
     const changes = diff(existing, input);
     if (!changes.changed) return withScores(existing);

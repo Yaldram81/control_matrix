@@ -30,9 +30,11 @@ export class IssuesService {
     private readonly users: UsersService,
   ) {}
 
-  async list(tenantId: string, q: ListQuery) {
+  async list(tenantId: string, q: ListQuery & { status?: string; severity?: string }) {
     const where: Prisma.IssueWhereInput = {
       tenantId,
+      ...(q.status ? { status: q.status as Prisma.EnumIssueStatusFilter['equals'] } : {}),
+      ...(q.severity ? { severity: q.severity as Prisma.EnumIssueSeverityFilter['equals'] } : {}),
       ...(q.search
         ? {
             OR: [

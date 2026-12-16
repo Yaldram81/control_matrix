@@ -1,20 +1,30 @@
 import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post, Query } from '@nestjs/common';
 import {
+  CONTROL_NATURES,
+  CONTROL_STATUSES,
   createControlSchema,
   linkRequirementSchema,
   linkRiskSchema,
   listQuerySchema,
   updateControlSchema,
+  uuid,
   type CreateControlInput,
-  type ListQuery,
   type UpdateControlInput,
 } from '@controlmatrix/shared';
+import { z } from 'zod';
 import { AuditModule } from '../audit/audit.module';
 import { AuthContext, CurrentAuth, RequirePermissions } from '../common/auth-context';
 import { UuidParam } from '../common/uuid-param';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { OrgModule } from '../org/org.module';
 import { UsersModule } from '../users/users.module';
 import { ControlsService } from './controls.service';
+
+const controlQuerySchema = listQuerySchema.extend({
+  status: z.enum(CONTROL_STATUSES).optional(),
+  nature: z.enum(CONTROL_NATURES).optional(),
+  processId: uuid.optional(),
+});
 
 @Controller('controls')
 export class ControlsController {
@@ -22,7 +32,7 @@ export class ControlsController {
 
   @Get()
   @RequirePermissions('control:read')
-  list(@CurrentAuth() auth: AuthContext, @Query(new ZodValidationPipe(listQuerySchema)) q: ListQuery) {
+  list(@CurrentAuth() auth: AuthContext, @Query(new ZodValidationPipe(controlQuerySchema)) q: z.infer<typeof controlQuerySchema>) {
     return this.controls.list(auth.tenantId, q);
   }
 
@@ -94,7 +104,7 @@ export class ControlsController {
 }
 
 @Module({
-  imports: [AuditModule, UsersModule],
+  imports: [AuditModule, UsersModule, OrgModule],
   controllers: [ControlsController],
   providers: [ControlsService],
 })

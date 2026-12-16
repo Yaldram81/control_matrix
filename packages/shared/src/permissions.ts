@@ -5,6 +5,8 @@ import type { Role } from './enums';
  * the web client only uses them to hide controls the user cannot use.
  */
 export const PERMISSIONS = [
+  'org:read',
+  'org:write',
   'risk:read',
   'risk:write',
   'control:read',
@@ -24,6 +26,7 @@ export const PERMISSIONS = [
 export type Permission = (typeof PERMISSIONS)[number];
 
 const READ_ALL: Permission[] = [
+  'org:read',
   'risk:read',
   'control:read',
   'framework:read',
@@ -36,6 +39,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   ADMIN: [...PERMISSIONS],
   RISK_MANAGER: [
     ...READ_ALL,
+    'org:write',
     'risk:write',
     'control:write',
     'test:write',

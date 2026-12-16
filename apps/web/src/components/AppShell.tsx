@@ -15,6 +15,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { href: '/', label: 'Dashboard' },
+  { href: '/org', label: 'Org & Processes', permission: 'org:read' },
   { href: '/risks', label: 'Risk Register', permission: 'risk:read' },
   { href: '/controls', label: 'Control Library', permission: 'control:read' },
   { href: '/tests', label: 'Control Testing', permission: 'test:read' },

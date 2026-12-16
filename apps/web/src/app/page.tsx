@@ -29,6 +29,9 @@ export default function DashboardPage() {
       title="GRC Overview"
       actions={
         <>
+          <a href="/api/rcm/export?scope=rcm" className="btn">
+            Export RCM (CSV)
+          </a>
           <Link href="/risks" className="btn">
             Manage Risks
           </Link>

@@ -15,7 +15,8 @@
     "typecheck": "pnpm -r typecheck",
     "db:generate": "pnpm --filter @controlmatrix/api db:generate",
     "db:migrate": "pnpm --filter @controlmatrix/api db:migrate",
-    "db:seed": "pnpm --filter @controlmatrix/api db:seed"
+    "db:seed": "pnpm --filter @controlmatrix/api db:seed",
+    "db:seed:demo": "pnpm --filter @controlmatrix/api exec node prisma/seed-demo.js"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

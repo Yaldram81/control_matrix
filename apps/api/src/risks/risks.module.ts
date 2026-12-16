@@ -2,17 +2,27 @@ import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post, Qu
 import {
   createRiskSchema,
   listQuerySchema,
+  RISK_CATEGORIES,
+  RISK_STATUSES,
   updateRiskSchema,
+  uuid,
   type CreateRiskInput,
-  type ListQuery,
   type UpdateRiskInput,
 } from '@controlmatrix/shared';
+import { z } from 'zod';
 import { AuditModule } from '../audit/audit.module';
 import { AuthContext, CurrentAuth, RequirePermissions } from '../common/auth-context';
 import { UuidParam } from '../common/uuid-param';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { OrgModule } from '../org/org.module';
 import { UsersModule } from '../users/users.module';
 import { RisksService } from './risks.service';
+
+const riskQuerySchema = listQuerySchema.extend({
+  category: z.enum(RISK_CATEGORIES).optional(),
+  status: z.enum(RISK_STATUSES).optional(),
+  processId: uuid.optional(),
+});
 
 @Controller('risks')
 export class RisksController {
@@ -20,7 +30,7 @@ export class RisksController {
 
   @Get()
   @RequirePermissions('risk:read')
-  list(@CurrentAuth() auth: AuthContext, @Query(new ZodValidationPipe(listQuerySchema)) q: ListQuery) {
+  list(@CurrentAuth() auth: AuthContext, @Query(new ZodValidationPipe(riskQuerySchema)) q: z.infer<typeof riskQuerySchema>) {
     return this.risks.list(auth.tenantId, q);
   }
 
@@ -55,7 +65,7 @@ export class RisksController {
 }
 
 @Module({
-  imports: [AuditModule, UsersModule],
+  imports: [AuditModule, UsersModule, OrgModule],
   controllers: [RisksController],
   providers: [RisksService],
   exports: [RisksService],

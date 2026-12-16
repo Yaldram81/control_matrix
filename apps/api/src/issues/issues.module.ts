@@ -2,15 +2,17 @@ import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post, Qu
 import {
   createActionPlanSchema,
   createIssueSchema,
+  ISSUE_SEVERITIES,
+  ISSUE_STATUSES,
   listQuerySchema,
   updateActionPlanSchema,
   updateIssueSchema,
   type CreateActionPlanInput,
   type CreateIssueInput,
-  type ListQuery,
   type UpdateActionPlanInput,
   type UpdateIssueInput,
 } from '@controlmatrix/shared';
+import { z } from 'zod';
 import { AuditModule } from '../audit/audit.module';
 import { AuthContext, CurrentAuth, RequirePermissions } from '../common/auth-context';
 import { UuidParam } from '../common/uuid-param';
@@ -18,13 +20,18 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { UsersModule } from '../users/users.module';
 import { IssuesService } from './issues.service';
 
+const issueQuerySchema = listQuerySchema.extend({
+  status: z.enum(ISSUE_STATUSES).optional(),
+  severity: z.enum(ISSUE_SEVERITIES).optional(),
+});
+
 @Controller('issues')
 export class IssuesController {
   constructor(private readonly issues: IssuesService) {}
 
   @Get()
   @RequirePermissions('issue:read')
-  list(@CurrentAuth() auth: AuthContext, @Query(new ZodValidationPipe(listQuerySchema)) q: ListQuery) {
+  list(@CurrentAuth() auth: AuthContext, @Query(new ZodValidationPipe(issueQuerySchema)) q: z.infer<typeof issueQuerySchema>) {
     return this.issues.list(auth.tenantId, q);
   }
 

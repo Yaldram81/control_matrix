@@ -17,6 +17,7 @@ import { Modal } from '@/components/Modal';
 import {
   ApiError,
   apiFetch,
+  type BusinessProcessItem,
   type ControlDetail,
   type ControlItem,
   type FrameworkDetail,
@@ -35,6 +36,7 @@ interface ControlFormState {
   nature: ControlNature;
   frequency: ControlFrequency;
   isKey: boolean;
+  processId: string;
   ownerId: string;
   status: ControlStatus;
 }
@@ -47,9 +49,15 @@ const EMPTY_FORM: ControlFormState = {
   nature: 'MANUAL',
   frequency: 'MONTHLY',
   isKey: false,
+  processId: '',
   ownerId: '',
   status: 'DRAFT',
 };
+
+const SAMPLE_CONTROL_CSV =
+  'Title,Type,Nature,Frequency,IsKey,Status,Objective,ProcessCode\n' +
+  '"Dual approval on wire payments > $25k",PREVENTIVE,IT_DEPENDENT_MANUAL,DAILY,true,ACTIVE,"Prevent unauthorised disbursements",\n' +
+  '"Quarterly IAM access certification",DETECTIVE,MANUAL,QUARTERLY,true,ACTIVE,"Ensure least privilege",';
 
 export default function ControlsPage() {
   const { can } = useAuth();
@@ -57,11 +65,18 @@ export default function ControlsPage() {
 
   const [controls, setControls] = useState<ControlItem[]>([]);
   const [users, setUsers] = useState<TenantUser[]>([]);
+  const [processes, setProcesses] = useState<BusinessProcessItem[]>([]);
   const [allRisks, setAllRisks] = useState<RiskItem[]>([]);
   const [frameworks, setFrameworks] = useState<FrameworkSummary[]>([]);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [natureFilter, setNatureFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [importOpen, setImportOpen] = useState(false);
+  const [csvText, setCsvText] = useState(SAMPLE_CONTROL_CSV);
+  const [importResult, setImportResult] = useState<{ imported: number; errors: Array<{ row: number; message: string }> } | null>(null);
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ControlDetail | null>(null);
@@ -80,7 +95,11 @@ export default function ControlsPage() {
     setLoading(true);
     setError(null);
     try {
-      const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      if (statusFilter) params.set('status', statusFilter);
+      if (natureFilter) params.set('nature', natureFilter);
+      const qs = params.toString() ? `?${params.toString()}` : '';
       const res = await apiFetch<Paginated<ControlItem>>(`/controls${qs}`);
       setControls(res.items);
     } catch (err) {
@@ -88,7 +107,7 @@ export default function ControlsPage() {
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [search, statusFilter, natureFilter]);
 
   const loadDetail = useCallback(async (id: string) => {
     try {
@@ -115,6 +134,11 @@ export default function ControlsPage() {
     if (can('user:read')) {
       apiFetch<TenantUser[]>('/users')
         .then((u) => setUsers(u.filter((x) => x.isActive)))
+        .catch(() => undefined);
+    }
+    if (can('org:read')) {
+      apiFetch<BusinessProcessItem[]>('/org/processes')
+        .then((p) => setProcesses(p))
         .catch(() => undefined);
     }
   }, [can, canWrite]);
@@ -161,6 +185,7 @@ export default function ControlsPage() {
       nature: c.nature,
       frequency: c.frequency,
       isKey: c.isKey,
+      processId: c.processId ?? '',
       ownerId: c.ownerId ?? '',
       status: c.status,
     });
@@ -181,6 +206,7 @@ export default function ControlsPage() {
         nature: form.nature,
         frequency: form.frequency,
         isKey: form.isKey,
+        processId: form.processId || null,
         ownerId: form.ownerId || null,
         status: form.status,
       };
@@ -226,29 +252,94 @@ export default function ControlsPage() {
     await Promise.all([load(), loadDetail(controlId)]);
   }
 
+  async function onImport(e: FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    setImportResult(null);
+    setSaving(true);
+    try {
+      const res = await apiFetch<{ imported: number; errors: Array<{ row: number; message: string }> }>(
+        '/rcm/import/controls',
+        { method: 'POST', body: { csv: csvText } },
+      );
+      setImportResult(res);
+      if (res.imported > 0) await load();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Import failed');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <AppShell
       title="Control Library & RCM"
       actions={
-        canWrite ? (
-          <button type="button" className="btn btn-primary" onClick={openCreate}>
-            + New Control
-          </button>
-        ) : null
+        <>
+          <a href="/api/rcm/export?scope=rcm" className="btn">
+            Export RCM (CSV)
+          </a>
+          {canWrite ? (
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setFormError(null);
+                  setImportResult(null);
+                  setImportOpen(true);
+                }}
+              >
+                Import CSV
+              </button>
+              <button type="button" className="btn btn-primary" onClick={openCreate}>
+                + New Control
+              </button>
+            </>
+          ) : null}
+        </>
       }
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
 
       <div className="card">
         <div className="row-between toolbar">
-          <input
-            type="search"
-            className="input search-input"
-            placeholder="Search by ref ID or title…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search controls"
-          />
+          <div className="row">
+            <input
+              type="search"
+              className="input search-input"
+              placeholder="Search by ref ID or title…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search controls"
+            />
+            <select
+              className="select search-input"
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">All statuses</option>
+              {CONTROL_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {humanize(s)}
+                </option>
+              ))}
+            </select>
+            <select
+              className="select search-input"
+              aria-label="Filter by nature"
+              value={natureFilter}
+              onChange={(e) => setNatureFilter(e.target.value)}
+            >
+              <option value="">All natures</option>
+              {CONTROL_NATURES.map((n) => (
+                <option key={n} value={n}>
+                  {humanize(n)}
+                </option>
+              ))}
+            </select>
+          </div>
           <span className="muted">{controls.length} control(s)</span>
         </div>
 
@@ -280,6 +371,11 @@ export default function ControlsPage() {
                         <td>
                           <strong>{c.title}</strong>{' '}
                           {c.isKey ? <span className="badge badge-blue">Key</span> : null}
+                          {c.process ? (
+                            <div className="muted">
+                              Process: <span className="mono">{c.process.code}</span> {c.process.name}
+                            </div>
+                          ) : null}
                           {c.owner ? <div className="muted">Owner: {c.owner.name}</div> : null}
                         </td>
                         <td>
@@ -555,21 +651,40 @@ export default function ControlsPage() {
             </div>
           </div>
 
-          <div className="field">
-            <label htmlFor="ctrl-owner">Control owner</label>
-            <select
-              id="ctrl-owner"
-              className="select"
-              value={form.ownerId}
-              onChange={(e) => setForm({ ...form, ownerId: e.target.value })}
-            >
-              <option value="">Unassigned</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </select>
+          <div className="form-grid-2">
+            <div className="field">
+              <label htmlFor="ctrl-proc">Business process</label>
+              <select
+                id="ctrl-proc"
+                className="select"
+                value={form.processId}
+                onChange={(e) => setForm({ ...form, processId: e.target.value })}
+              >
+                <option value="">None</option>
+                {processes.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.entity?.code ? `${p.entity.code} / ` : ''}
+                    {p.code} — {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="ctrl-owner">Control owner</label>
+              <select
+                id="ctrl-owner"
+                className="select"
+                value={form.ownerId}
+                onChange={(e) => setForm({ ...form, ownerId: e.target.value })}
+              >
+                <option value="">Unassigned</option>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <label className="checkbox-row">
@@ -587,6 +702,45 @@ export default function ControlsPage() {
             </button>
             <button type="button" className="btn" onClick={() => setModalOpen(false)}>
               Cancel
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal title="Bulk Import Controls (CSV)" open={importOpen} onClose={() => setImportOpen(false)}>
+        {formError ? <div className="alert alert-error">{formError}</div> : null}
+        {importResult ? (
+          <div className={`alert ${importResult.errors.length === 0 ? 'alert-success' : 'alert-error'}`}>
+            Imported {importResult.imported} control(s).
+            {importResult.errors.length > 0 ? (
+              <ul>
+                {importResult.errors.map((er, idx) => (
+                  <li key={idx}>
+                    Row {er.row}: {er.message}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+        <form onSubmit={onImport}>
+          <div className="field">
+            <label htmlFor="csv-ctrls">Paste CSV (up to 250 rows)</label>
+            <textarea
+              id="csv-ctrls"
+              className="textarea mono"
+              rows={8}
+              required
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+            />
+          </div>
+          <div className="row">
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Importing…' : 'Import Controls'}
+            </button>
+            <button type="button" className="btn" onClick={() => setImportOpen(false)}>
+              Close
             </button>
           </div>
         </form>

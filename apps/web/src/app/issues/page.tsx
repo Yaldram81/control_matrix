@@ -33,6 +33,8 @@ export default function IssuesPage() {
   const [controls, setControls] = useState<ControlItem[]>([]);
   const [users, setUsers] = useState<TenantUser[]>([]);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [severityFilter, setSeverityFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,7 +60,11 @@ export default function IssuesPage() {
     setLoading(true);
     setError(null);
     try {
-      const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      if (statusFilter) params.set('status', statusFilter);
+      if (severityFilter) params.set('severity', severityFilter);
+      const qs = params.toString() ? `?${params.toString()}` : '';
       const res = await apiFetch<Paginated<IssueItem>>(`/issues${qs}`);
       setIssues(res.items);
     } catch (err) {
@@ -66,7 +72,7 @@ export default function IssuesPage() {
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [search, statusFilter, severityFilter]);
 
   const loadDetail = useCallback(async (id: string) => {
     try {
@@ -201,14 +207,42 @@ export default function IssuesPage() {
 
       <div className="card">
         <div className="row-between toolbar">
-          <input
-            type="search"
-            className="input search-input"
-            placeholder="Search by ref ID or title…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search issues"
-          />
+          <div className="row">
+            <input
+              type="search"
+              className="input search-input"
+              placeholder="Search by ref ID or title…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search issues"
+            />
+            <select
+              className="select search-input"
+              aria-label="Filter by severity"
+              value={severityFilter}
+              onChange={(e) => setSeverityFilter(e.target.value)}
+            >
+              <option value="">All severities</option>
+              {ISSUE_SEVERITIES.map((s) => (
+                <option key={s} value={s}>
+                  {humanize(s)}
+                </option>
+              ))}
+            </select>
+            <select
+              className="select search-input"
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">All statuses</option>
+              {ISSUE_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {humanize(s)}
+                </option>
+              ))}
+            </select>
+          </div>
           <span className="muted">{issues.length} issue(s)</span>
         </div>
 

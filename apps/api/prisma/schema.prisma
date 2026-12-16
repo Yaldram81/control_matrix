@@ -147,6 +147,8 @@ model Tenant {
 
   users            User[]
   sessions         Session[]
+  orgEntities      OrgEntity[]
+  processes        BusinessProcess[]
   risks            Risk[]
   controls         Control[]
   controlTests     ControlTest[]
@@ -173,6 +175,7 @@ model User {
 
   tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sessions          Session[]
+  ownedProcesses    BusinessProcess[] @relation("ProcessOwner")
   ownedRisks        Risk[]            @relation("RiskOwner")
   ownedControls     Control[]         @relation("ControlOwner")
   preparedTests     ControlTest[]     @relation("TestPreparer")
@@ -225,6 +228,7 @@ model Risk {
   title              String        @db.VarChar(200)
   description        String?
   category           RiskCategory
+  processId          String?       @map("process_id") @db.Uuid
   ownerId            String?       @map("owner_id") @db.Uuid
   likelihood         Int           @db.SmallInt
   impact             Int           @db.SmallInt
@@ -237,8 +241,9 @@ model Risk {
   updatedAt          DateTime      @updatedAt @map("updated_at")
   archivedAt         DateTime?     @map("archived_at")
 
-  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  owner    User?         @relation("RiskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  process  BusinessProcess? @relation(fields: [processId], references: [id], onDelete: SetNull)
+  owner    User?            @relation("RiskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   controls RiskControl[]
 
   @@unique([tenantId, refId])
@@ -257,6 +262,7 @@ model Control {
   nature      ControlNature
   frequency   ControlFrequency
   isKey       Boolean          @default(false) @map("is_key")
+  processId   String?          @map("process_id") @db.Uuid
   ownerId     String?          @map("owner_id") @db.Uuid
   status      ControlStatus    @default(DRAFT)
   createdById String           @map("created_by_id") @db.Uuid
@@ -264,6 +270,7 @@ model Control {
   updatedAt   DateTime         @updatedAt @map("updated_at")
 
   tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  process          BusinessProcess?     @relation(fields: [processId], references: [id], onDelete: SetNull)
   owner            User?                @relation("ControlOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   risks            RiskControl[]
   requirements     ControlRequirement[]
@@ -523,4 +530,45 @@ model EvidenceRequest {
   @@unique([tenantId, refId])
   @@index([tenantId, status])
   @@map("evidence_requests")
+}
+
+/// Legal entities / business units within a tenant.
+model OrgEntity {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  code        String   @db.VarChar(24)
+  name        String   @db.VarChar(120)
+  region      String?  @db.VarChar(80)
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  processes BusinessProcess[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("org_entities")
+}
+
+/// Business processes scoped to an entity (e.g. Order-to-Cash, IT Change Mgmt).
+model BusinessProcess {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  entityId    String   @map("entity_id") @db.Uuid
+  code        String   @db.VarChar(24)
+  name        String   @db.VarChar(120)
+  description String?
+  ownerId     String?  @map("owner_id") @db.Uuid
+  inScopeSox  Boolean  @default(false) @map("in_scope_sox")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entity   OrgEntity @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  owner    User?     @relation("ProcessOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  risks    Risk[]
+  controls Control[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, entityId])
+  @@map("business_processes")
 }
