@@ -37,4 +37,6 @@ This document tracks the security controls implemented in the Phase 1 skeleton a
 - [ ] MFA (TOTP / WebAuthn), per-account lockout/backoff, and SSO (SAML 2.0 / OIDC) (`auth.service.ts`).
 - [ ] Breached-password checks via HIBP k-anonymity API (`password.ts`).
 - [ ] Redis-backed rate limiting for multi-replica deployments (`app.module.ts`).
-- [ ] Evidence Vault (Phase 1b): server-side magic-byte inspection, allow-listed MIME/extensions, size caps, UUID storage outside web root, non-executable bucket/dir, `Content-Disposition: attachment`, malware scanning & CDR.
+- [x] **Evidence Vault upload hardening** (`apps/api/src/evidence/file-validator.ts`, `evidence.service.ts`): allow-listed extensions (`PDF`, `PNG`, `JPEG`, `CSV`, `TXT`), server-side magic-byte inspection, 10 MB size cap, UUID filenames stored outside web root with strict `path.resolve` + trailing-sep boundary check, SHA-256 sealing & integrity check on download, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, CSRF protection.
+- [x] **Segregation of Duties (SoD)** (`apps/api/src/tests/tests.service.ts`): preparer cannot approve/reject their own control test; approved tests are locked.
+- [ ] Malware scanning (antivirus API / sandboxed ClamAV), PDF CDR, and S3 Object Lock WORM in production (`file-validator.ts`, `evidence.service.ts`).

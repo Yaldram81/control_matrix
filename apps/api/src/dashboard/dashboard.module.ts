@@ -13,7 +13,7 @@ export class DashboardService {
   ) {}
 
   async summary(tenantId: string) {
-    const [risks, controls, frameworks] = await Promise.all([
+    const [risks, controls, tests, issues, evidenceCount, openPbcCount, frameworks] = await Promise.all([
       this.prisma.risk.findMany({
         where: { tenantId, archivedAt: null },
         select: {
@@ -29,6 +29,16 @@ export class DashboardService {
         where: { tenantId },
         select: { status: true, isKey: true, nature: true },
       }),
+      this.prisma.controlTest.findMany({
+        where: { tenantId },
+        select: { status: true, conclusion: true },
+      }),
+      this.prisma.issue.findMany({
+        where: { tenantId },
+        select: { status: true, severity: true, dueDate: true },
+      }),
+      this.prisma.evidence.count({ where: { tenantId } }),
+      this.prisma.evidenceRequest.count({ where: { tenantId, status: { in: ['OPEN', 'REJECTED'] } } }),
       this.frameworks.listWithCoverage(tenantId),
     ]);
 
@@ -38,6 +48,17 @@ export class DashboardService {
 
     const active = controls.filter((c) => c.status === 'ACTIVE');
     const automated = active.filter((c) => c.nature === 'AUTOMATED').length;
+
+    const approvedTests = tests.filter((t) => t.status === 'APPROVED');
+    const effectiveTests = approvedTests.filter((t) => t.conclusion === 'EFFECTIVE').length;
+
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const openIssues = issues.filter((i) => i.status !== 'CLOSED' && i.status !== 'RISK_ACCEPTED');
+    const overdueIssues = openIssues.filter((i) => i.dueDate !== null && i.dueDate.getTime() < today.getTime()).length;
+    const significantOrMaterial = openIssues.filter(
+      (i) => i.severity === 'SIGNIFICANT_DEFICIENCY' || i.severity === 'MATERIAL_WEAKNESS',
+    ).length;
 
     return {
       risks: {
@@ -59,6 +80,22 @@ export class DashboardService {
         draft: controls.filter((c) => c.status === 'DRAFT').length,
         key: active.filter((c) => c.isKey).length,
         automationPct: active.length === 0 ? 0 : Math.round((automated / active.length) * 100),
+      },
+      tests: {
+        total: tests.length,
+        inReview: tests.filter((t) => t.status === 'IN_REVIEW').length,
+        approved: approvedTests.length,
+        effectivePct: approvedTests.length === 0 ? 0 : Math.round((effectiveTests / approvedTests.length) * 100),
+      },
+      issues: {
+        total: issues.length,
+        open: openIssues.length,
+        overdue: overdueIssues,
+        significantOrMaterial,
+      },
+      evidence: {
+        total: evidenceCount,
+        openPbc: openPbcCount,
       },
       frameworks,
     };

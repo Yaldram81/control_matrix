@@ -1,13 +1,22 @@
 import { z } from 'zod';
 import {
+  ACTION_PLAN_STATUSES,
   CONTROL_FREQUENCIES,
   CONTROL_NATURES,
   CONTROL_STATUSES,
   CONTROL_TYPES,
+  ISSUE_SEVERITIES,
+  ISSUE_SOURCES,
+  ISSUE_STATUSES,
+  PBC_STATUSES,
   RISK_CATEGORIES,
   RISK_STATUSES,
   RISK_TREATMENTS,
   ROLES,
+  SAMPLE_RESULTS,
+  SAMPLING_METHODS,
+  TEST_CONCLUSIONS,
+  TEST_TYPES,
 } from './enums';
 import { SCALE_MAX, SCALE_MIN } from './scoring';
 
@@ -142,6 +151,168 @@ export type UpdateControlInput = z.infer<typeof updateControlSchema>;
 
 export const linkRiskSchema = z.object({ riskId: uuid }).strict();
 export const linkRequirementSchema = z.object({ requirementId: uuid }).strict();
+
+/* ------------------------------------------------------------------ */
+/* Control Testing & Sampling                                           */
+/* ------------------------------------------------------------------ */
+
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format')
+  .nullable()
+  .optional();
+
+export const createControlTestSchema = z
+  .object({
+    controlId: uuid,
+    testType: z.enum(TEST_TYPES),
+    periodLabel: text(40),
+    procedures: optionalText(5000),
+    populationSize: z.number().int().min(1).max(1_000_000).default(1),
+    sampleSize: z.number().int().min(1).max(100).optional(),
+    samplingMethod: z.enum(SAMPLING_METHODS).default('RANDOM'),
+    samplingSeed: z.number().int().min(1).max(2_147_483_647).optional(),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.sampleSize !== undefined && v.sampleSize > v.populationSize) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Sample size cannot exceed population size',
+        path: ['sampleSize'],
+      });
+    }
+  });
+export type CreateControlTestInput = z.infer<typeof createControlTestSchema>;
+
+export const updateControlTestSchema = z
+  .object({
+    procedures: optionalText(5000),
+    summaryNotes: optionalText(5000),
+    conclusion: z.enum(TEST_CONCLUSIONS).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'No changes supplied');
+export type UpdateControlTestInput = z.infer<typeof updateControlTestSchema>;
+
+export const updateSampleSchema = z
+  .object({
+    itemRef: text(120).optional(),
+    result: z.enum(SAMPLE_RESULTS).optional(),
+    notes: optionalText(2000),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'No changes supplied');
+export type UpdateSampleInput = z.infer<typeof updateSampleSchema>;
+
+export const submitTestSchema = z
+  .object({
+    conclusion: z.enum(['EFFECTIVE', 'EFFECTIVE_WITH_EXCEPTIONS', 'INEFFECTIVE']),
+    summaryNotes: optionalText(5000),
+  })
+  .strict();
+export type SubmitTestInput = z.infer<typeof submitTestSchema>;
+
+export const reviewTestSchema = z
+  .object({
+    decision: z.enum(['APPROVE', 'REJECT']),
+    reviewNotes: optionalText(3000),
+  })
+  .strict();
+export type ReviewTestInput = z.infer<typeof reviewTestSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Issues, Deficiencies & Remediation                                   */
+/* ------------------------------------------------------------------ */
+
+export const createIssueSchema = z
+  .object({
+    title: text(200),
+    description: optionalText(5000),
+    source: z.enum(ISSUE_SOURCES).default('CONTROL_TEST'),
+    severity: z.enum(ISSUE_SEVERITIES),
+    rootCause: optionalText(3000),
+    controlId: uuid.nullable().optional(),
+    controlTestId: uuid.nullable().optional(),
+    ownerId: uuid.nullable().optional(),
+    dueDate: isoDate,
+  })
+  .strict();
+export type CreateIssueInput = z.infer<typeof createIssueSchema>;
+
+export const updateIssueSchema = z
+  .object({
+    title: text(200).optional(),
+    description: optionalText(5000),
+    severity: z.enum(ISSUE_SEVERITIES).optional(),
+    status: z.enum(ISSUE_STATUSES).optional(),
+    rootCause: optionalText(3000),
+    ownerId: uuid.nullable().optional(),
+    dueDate: isoDate,
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'No changes supplied');
+export type UpdateIssueInput = z.infer<typeof updateIssueSchema>;
+
+export const createActionPlanSchema = z
+  .object({
+    title: text(200),
+    description: optionalText(3000),
+    ownerId: uuid.nullable().optional(),
+    dueDate: isoDate,
+  })
+  .strict();
+export type CreateActionPlanInput = z.infer<typeof createActionPlanSchema>;
+
+export const updateActionPlanSchema = z
+  .object({
+    title: text(200).optional(),
+    description: optionalText(3000),
+    ownerId: uuid.nullable().optional(),
+    dueDate: isoDate,
+    status: z.enum(ACTION_PLAN_STATUSES).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'No changes supplied');
+export type UpdateActionPlanInput = z.infer<typeof updateActionPlanSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Evidence Vault & PBC Requests                                        */
+/* ------------------------------------------------------------------ */
+
+export const evidenceUploadMetaSchema = z
+  .object({
+    title: optionalText(200),
+    controlId: uuid.optional(),
+    controlTestId: uuid.optional(),
+    issueId: uuid.optional(),
+    pbcRequestId: uuid.optional(),
+  })
+  .strict();
+export type EvidenceUploadMetaInput = z.infer<typeof evidenceUploadMetaSchema>;
+
+export const createPbcSchema = z
+  .object({
+    title: text(200),
+    description: optionalText(3000),
+    controlId: uuid.nullable().optional(),
+    controlTestId: uuid.nullable().optional(),
+    assigneeId: uuid.nullable().optional(),
+    dueDate: isoDate,
+  })
+  .strict();
+export type CreatePbcInput = z.infer<typeof createPbcSchema>;
+
+export const updatePbcSchema = z
+  .object({
+    status: z.enum(PBC_STATUSES).optional(),
+    assigneeId: uuid.nullable().optional(),
+    dueDate: isoDate,
+    reviewNotes: optionalText(2000),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'No changes supplied');
+export type UpdatePbcInput = z.infer<typeof updatePbcSchema>;
 
 /* ------------------------------------------------------------------ */
 /* Query params                                                         */

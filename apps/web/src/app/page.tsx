@@ -71,9 +71,25 @@ export default function DashboardPage() {
             </div>
 
             <div className="card">
-              <div className="kpi-label">Control Automation</div>
-              <div className="kpi-value">{data.controls.automationPct}%</div>
-              <div className="kpi-sub">Automated of active controls</div>
+              <div className="kpi-label">Control Testing</div>
+              <div className="kpi-value">{data.tests.effectivePct}%</div>
+              <div className="kpi-sub">
+                {data.tests.approved} signed off · {data.tests.inReview} in review
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="kpi-label">Open Issues</div>
+              <div className="kpi-value">{data.issues.open}</div>
+              <div className="kpi-sub">
+                {data.issues.overdue} overdue · {data.issues.significantOrMaterial} SD/MW
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="kpi-label">Evidence Vault</div>
+              <div className="kpi-value">{data.evidence.total}</div>
+              <div className="kpi-sub">{data.evidence.openPbc} open PBC requests</div>
             </div>
           </div>
 

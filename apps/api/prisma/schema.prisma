@@ -70,17 +70,91 @@ enum ControlStatus {
   RETIRED
 }
 
+enum TestType {
+  TOD
+  TOE
+}
+
+enum TestStatus {
+  PLANNED
+  IN_PROGRESS
+  IN_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum TestConclusion {
+  PENDING
+  EFFECTIVE
+  EFFECTIVE_WITH_EXCEPTIONS
+  INEFFECTIVE
+}
+
+enum SamplingMethod {
+  RANDOM
+  SYSTEMATIC
+  HAPHAZARD
+  JUDGMENTAL
+}
+
+enum SampleResult {
+  PENDING
+  PASS
+  FAIL
+  NA
+}
+
+enum IssueSource {
+  CONTROL_TEST
+  SELF_IDENTIFIED
+  INTERNAL_AUDIT
+  EXTERNAL_AUDIT
+  CONTINUOUS_MONITORING
+}
+
+enum IssueSeverity {
+  OBSERVATION
+  CONTROL_DEFICIENCY
+  SIGNIFICANT_DEFICIENCY
+  MATERIAL_WEAKNESS
+}
+
+enum IssueStatus {
+  OPEN
+  IN_REMEDIATION
+  PENDING_RETEST
+  CLOSED
+  RISK_ACCEPTED
+}
+
+enum ActionPlanStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum PbcStatus {
+  OPEN
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+}
+
 model Tenant {
   id        String   @id @default(uuid()) @db.Uuid
   name      String   @db.VarChar(120)
   createdAt DateTime @default(now()) @map("created_at")
 
-  users     User[]
-  sessions  Session[]
-  risks     Risk[]
-  controls  Control[]
-  sequences TenantSequence[]
-  events    AuditEvent[]
+  users            User[]
+  sessions         Session[]
+  risks            Risk[]
+  controls         Control[]
+  controlTests     ControlTest[]
+  issues           Issue[]
+  evidences        Evidence[]
+  evidenceRequests EvidenceRequest[]
+  sequences        TenantSequence[]
+  events           AuditEvent[]
 
   @@map("tenants")
 }
@@ -97,10 +171,16 @@ model User {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
-  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  sessions      Session[]
-  ownedRisks    Risk[]    @relation("RiskOwner")
-  ownedControls Control[] @relation("ControlOwner")
+  tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sessions          Session[]
+  ownedRisks        Risk[]            @relation("RiskOwner")
+  ownedControls     Control[]         @relation("ControlOwner")
+  preparedTests     ControlTest[]     @relation("TestPreparer")
+  reviewedTests     ControlTest[]     @relation("TestReviewer")
+  ownedIssues       Issue[]           @relation("IssueOwner")
+  ownedActionPlans  ActionPlan[]      @relation("ActionPlanOwner")
+  uploadedEvidences Evidence[]        @relation("EvidenceUploader")
+  assignedPbcs      EvidenceRequest[] @relation("PbcAssignee")
 
   @@index([tenantId])
   @@map("users")
@@ -183,10 +263,14 @@ model Control {
   createdAt   DateTime         @default(now()) @map("created_at")
   updatedAt   DateTime         @updatedAt @map("updated_at")
 
-  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  owner        User?                @relation("ControlOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  risks        RiskControl[]
-  requirements ControlRequirement[]
+  tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner            User?                @relation("ControlOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  risks            RiskControl[]
+  requirements     ControlRequirement[]
+  tests            ControlTest[]
+  issues           Issue[]
+  evidences        Evidence[]
+  evidenceRequests EvidenceRequest[]
 
   @@unique([tenantId, refId])
   @@index([tenantId, status])
@@ -269,4 +353,174 @@ model AuditEvent {
   @@unique([tenantId, seq])
   @@index([tenantId, entityType, entityId])
   @@map("audit_events")
+}
+
+/// Control Test (Test of Design / Test of Operating Effectiveness) with SoD sign-off.
+model ControlTest {
+  id             String         @id @default(uuid()) @db.Uuid
+  tenantId       String         @map("tenant_id") @db.Uuid
+  refId          String         @map("ref_id") @db.VarChar(16)
+  controlId      String         @map("control_id") @db.Uuid
+  testType       TestType       @map("test_type")
+  periodLabel    String         @map("period_label") @db.VarChar(40)
+  procedures     String?
+  populationSize Int            @default(1) @map("population_size")
+  sampleSize     Int            @default(1) @map("sample_size")
+  samplingMethod SamplingMethod @default(RANDOM) @map("sampling_method")
+  samplingSeed   Int            @map("sampling_seed")
+  status         TestStatus     @default(IN_PROGRESS)
+  conclusion     TestConclusion @default(PENDING)
+  summaryNotes   String?        @map("summary_notes")
+  preparerId     String         @map("preparer_id") @db.Uuid
+  reviewerId     String?        @map("reviewer_id") @db.Uuid
+  reviewNotes    String?        @map("review_notes")
+  submittedAt    DateTime?      @map("submitted_at")
+  signedOffAt    DateTime?      @map("signed_off_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  control          Control           @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  preparer         User              @relation("TestPreparer", fields: [preparerId], references: [id], onDelete: Restrict)
+  reviewer         User?             @relation("TestReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  samples          TestSample[]
+  issues           Issue[]
+  evidences        Evidence[]
+  evidenceRequests EvidenceRequest[]
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, controlId])
+  @@index([tenantId, status])
+  @@map("control_tests")
+}
+
+model TestSample {
+  id            String       @id @default(uuid()) @db.Uuid
+  tenantId      String       @map("tenant_id") @db.Uuid
+  controlTestId String       @map("control_test_id") @db.Uuid
+  sampleIndex   Int          @map("sample_index")
+  itemRef       String       @map("item_ref") @db.VarChar(120)
+  result        SampleResult @default(PENDING)
+  notes         String?
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  controlTest ControlTest @relation(fields: [controlTestId], references: [id], onDelete: Cascade)
+
+  @@unique([controlTestId, sampleIndex])
+  @@index([tenantId])
+  @@map("test_samples")
+}
+
+/// Issues, deficiencies & remediation tracking.
+model Issue {
+  id            String        @id @default(uuid()) @db.Uuid
+  tenantId      String        @map("tenant_id") @db.Uuid
+  refId         String        @map("ref_id") @db.VarChar(16)
+  title         String        @db.VarChar(200)
+  description   String?
+  source        IssueSource   @default(CONTROL_TEST)
+  severity      IssueSeverity
+  status        IssueStatus   @default(OPEN)
+  rootCause     String?       @map("root_cause")
+  controlId     String?       @map("control_id") @db.Uuid
+  controlTestId String?       @map("control_test_id") @db.Uuid
+  ownerId       String?       @map("owner_id") @db.Uuid
+  dueDate       DateTime?     @map("due_date") @db.Date
+  closedAt      DateTime?     @map("closed_at")
+  createdById   String        @map("created_by_id") @db.Uuid
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  control     Control?     @relation(fields: [controlId], references: [id], onDelete: SetNull)
+  controlTest ControlTest? @relation(fields: [controlTestId], references: [id], onDelete: SetNull)
+  owner       User?        @relation("IssueOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  actionPlans ActionPlan[]
+  evidences   Evidence[]
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, status])
+  @@index([tenantId, severity])
+  @@map("issues")
+}
+
+model ActionPlan {
+  id          String           @id @default(uuid()) @db.Uuid
+  tenantId    String           @map("tenant_id") @db.Uuid
+  issueId     String           @map("issue_id") @db.Uuid
+  title       String           @db.VarChar(200)
+  description String?
+  ownerId     String?          @map("owner_id") @db.Uuid
+  dueDate     DateTime?        @map("due_date") @db.Date
+  status      ActionPlanStatus @default(OPEN)
+  completedAt DateTime?        @map("completed_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  issue Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  owner User? @relation("ActionPlanOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, issueId])
+  @@map("action_plans")
+}
+
+/// Immutable Evidence Vault metadata; binary payload is stored outside web root
+/// under a random UUID filename and integrity-checked via SHA-256 on download.
+model Evidence {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  refId         String   @map("ref_id") @db.VarChar(16)
+  title         String   @db.VarChar(200)
+  originalName  String   @map("original_name") @db.VarChar(255)
+  storageKey    String   @unique @map("storage_key") @db.VarChar(128)
+  mimeType      String   @map("mime_type") @db.VarChar(100)
+  sizeBytes     Int      @map("size_bytes")
+  sha256        String   @db.Char(64)
+  controlId     String?  @map("control_id") @db.Uuid
+  controlTestId String?  @map("control_test_id") @db.Uuid
+  issueId       String?  @map("issue_id") @db.Uuid
+  uploadedById  String   @map("uploaded_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  control     Control?          @relation(fields: [controlId], references: [id], onDelete: SetNull)
+  controlTest ControlTest?      @relation(fields: [controlTestId], references: [id], onDelete: SetNull)
+  issue       Issue?            @relation(fields: [issueId], references: [id], onDelete: SetNull)
+  uploadedBy  User              @relation("EvidenceUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  pbcRequests EvidenceRequest[]
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, controlId])
+  @@index([tenantId, controlTestId])
+  @@index([tenantId, issueId])
+  @@map("evidences")
+}
+
+/// PBC (Provided By Client) evidence request tracker.
+model EvidenceRequest {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  refId         String    @map("ref_id") @db.VarChar(16)
+  title         String    @db.VarChar(200)
+  description   String?
+  controlId     String?   @map("control_id") @db.Uuid
+  controlTestId String?   @map("control_test_id") @db.Uuid
+  assigneeId    String?   @map("assignee_id") @db.Uuid
+  dueDate       DateTime? @map("due_date") @db.Date
+  status        PbcStatus @default(OPEN)
+  evidenceId    String?   @map("evidence_id") @db.Uuid
+  reviewNotes   String?   @map("review_notes")
+  createdById   String    @map("created_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  control     Control?     @relation(fields: [controlId], references: [id], onDelete: SetNull)
+  controlTest ControlTest? @relation(fields: [controlTestId], references: [id], onDelete: SetNull)
+  assignee    User?        @relation("PbcAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  evidence    Evidence?    @relation(fields: [evidenceId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, status])
+  @@map("evidence_requests")
 }

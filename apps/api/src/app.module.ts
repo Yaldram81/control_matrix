@@ -9,10 +9,13 @@ import { CsrfGuard } from './common/csrf.guard';
 import { PermissionsGuard } from './common/permissions.guard';
 import { ControlsModule } from './controls/controls.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { EvidenceModule } from './evidence/evidence.module';
 import { FrameworksModule } from './frameworks/frameworks.module';
 import { HealthModule } from './health/health.module';
+import { IssuesModule } from './issues/issues.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RisksModule } from './risks/risks.module';
+import { TestsModule } from './tests/tests.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -26,6 +29,9 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     RisksModule,
     ControlsModule,
+    TestsModule,
+    IssuesModule,
+    EvidenceModule,
     FrameworksModule,
     DashboardModule,
     HealthModule,

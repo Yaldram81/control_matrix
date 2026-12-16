@@ -1,14 +1,24 @@
 import type {
+  ActionPlanStatus,
   ControlFrequency,
   ControlNature,
   ControlStatus,
   ControlType,
+  IssueSeverity,
+  IssueSource,
+  IssueStatus,
+  PbcStatus,
   Permission,
   Rating,
   RiskCategory,
   RiskStatus,
   RiskTreatment,
   Role,
+  SampleResult,
+  SamplingMethod,
+  TestConclusion,
+  TestStatus,
+  TestType,
 } from '@controlmatrix/shared';
 
 export interface UserProfile {
@@ -125,7 +135,128 @@ export interface DashboardSummary {
     key: number;
     automationPct: number;
   };
+  tests: {
+    total: number;
+    inReview: number;
+    approved: number;
+    effectivePct: number;
+  };
+  issues: {
+    total: number;
+    open: number;
+    overdue: number;
+    significantOrMaterial: number;
+  };
+  evidence: {
+    total: number;
+    openPbc: number;
+  };
   frameworks: FrameworkSummary[];
+}
+
+export interface TestSampleItem {
+  id: string;
+  sampleIndex: number;
+  itemRef: string;
+  result: SampleResult;
+  notes: string | null;
+}
+
+export interface ControlTestItem {
+  id: string;
+  refId: string;
+  controlId: string;
+  testType: TestType;
+  periodLabel: string;
+  procedures: string | null;
+  populationSize: number;
+  sampleSize: number;
+  samplingMethod: SamplingMethod;
+  samplingSeed: number;
+  status: TestStatus;
+  conclusion: TestConclusion;
+  summaryNotes: string | null;
+  preparerId: string;
+  reviewerId: string | null;
+  reviewNotes: string | null;
+  submittedAt: string | null;
+  signedOffAt: string | null;
+  control: { id: string; refId: string; title: string; frequency?: ControlFrequency; isKey?: boolean };
+  preparer: { id: string; name: string };
+  reviewer: { id: string; name: string } | null;
+  _count?: { samples: number; issues: number; evidences: number };
+}
+
+export interface ControlTestDetail extends ControlTestItem {
+  samples: TestSampleItem[];
+  issues: Array<{ id: string; refId: string; title: string; severity: IssueSeverity; status: IssueStatus }>;
+  evidences: Array<{ id: string; refId: string; title: string; originalName: string; sha256: string; createdAt: string }>;
+}
+
+export interface ActionPlanItem {
+  id: string;
+  title: string;
+  description: string | null;
+  ownerId: string | null;
+  owner: { id: string; name: string } | null;
+  dueDate: string | null;
+  status: ActionPlanStatus;
+  completedAt: string | null;
+}
+
+export interface IssueItem {
+  id: string;
+  refId: string;
+  title: string;
+  description: string | null;
+  source: IssueSource;
+  severity: IssueSeverity;
+  status: IssueStatus;
+  rootCause: string | null;
+  controlId: string | null;
+  controlTestId: string | null;
+  ownerId: string | null;
+  dueDate: string | null;
+  owner: { id: string; name: string } | null;
+  control: { id: string; refId: string; title: string } | null;
+  controlTest: { id: string; refId: string } | null;
+  actionPlanTotal?: number;
+  actionPlanDone?: number;
+  isOverdue?: boolean;
+}
+
+export interface IssueDetail extends IssueItem {
+  actionPlans: ActionPlanItem[];
+  evidences: Array<{ id: string; refId: string; title: string; originalName: string; sha256: string; createdAt: string }>;
+}
+
+export interface EvidenceItem {
+  id: string;
+  refId: string;
+  title: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  sha256: string;
+  createdAt: string;
+  uploadedBy: { id: string; name: string };
+  control: { id: string; refId: string; title: string } | null;
+  controlTest: { id: string; refId: string } | null;
+  issue: { id: string; refId: string } | null;
+}
+
+export interface PbcItem {
+  id: string;
+  refId: string;
+  title: string;
+  description: string | null;
+  dueDate: string | null;
+  status: PbcStatus;
+  reviewNotes: string | null;
+  assignee: { id: string; name: string } | null;
+  control: { id: string; refId: string; title: string } | null;
+  controlTest: { id: string; refId: string } | null;
+  evidence: { id: string; refId: string; originalName: string; sha256: string } | null;
 }
 
 export interface AuditEventItem {
@@ -228,5 +359,27 @@ export async function apiFetch<T>(
     throw new ApiError(res.status, message, fieldErrors);
   }
 
+  return data as T;
+}
+
+/** Multipart upload helper with automatic double-submit CSRF token header. */
+export async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
+  const csrfToken = await ensureCsrfToken();
+  const res = await fetch(`/api${path}`, {
+    method: 'POST',
+    headers: { 'X-CSRF-Token': csrfToken },
+    credentials: 'same-origin',
+    cache: 'no-store',
+    body: formData,
+  });
+
+  const contentType = res.headers.get('content-type') ?? '';
+  const data = contentType.includes('application/json') ? await res.json().catch(() => null) : null;
+
+  if (!res.ok) {
+    const message = (data && typeof data.message === 'string' ? data.message : null) ?? 'Upload failed';
+    const fieldErrors = Array.isArray(data?.errors) ? data.errors : [];
+    throw new ApiError(res.status, message, fieldErrors);
+  }
   return data as T;
 }

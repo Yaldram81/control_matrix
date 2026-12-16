@@ -1,5 +1,6 @@
 import { buildHeatMap, rate, ratingForScore, riskReduction, riskScore } from './scoring';
-import { createRiskSchema, residualIssue } from './schemas';
+import { recommendedSampleSize, selectSampleIndices } from './sampling';
+import { createControlTestSchema, createRiskSchema, residualIssue } from './schemas';
 import { hasPermission } from './permissions';
 
 describe('risk scoring', () => {
@@ -76,6 +77,42 @@ describe('permissions', () => {
     expect(hasPermission('VIEWER', 'risk:read')).toBe(true);
     expect(hasPermission('VIEWER', 'risk:write')).toBe(false);
     expect(hasPermission('AUDITOR', 'audit:read')).toBe(true);
+    expect(hasPermission('AUDITOR', 'test:review')).toBe(true);
+    expect(hasPermission('CONTROL_OWNER', 'evidence:write')).toBe(true);
     expect(hasPermission('RISK_MANAGER', 'audit:read')).toBe(false);
+  });
+});
+
+describe('control sampling', () => {
+  it('calculates AICPA baseline sample sizes capped by population', () => {
+    expect(recommendedSampleSize('ANNUALLY', 1)).toBe(1);
+    expect(recommendedSampleSize('QUARTERLY', 4)).toBe(2);
+    expect(recommendedSampleSize('MONTHLY', 12)).toBe(3);
+    expect(recommendedSampleSize('DAILY', 365)).toBe(25);
+    expect(recommendedSampleSize('DAILY', 10)).toBe(10);
+  });
+
+  it('produces reproducible sorted unique random and systematic samples', () => {
+    const a = selectSampleIndices(100, 10, 'RANDOM', 42);
+    const b = selectSampleIndices(100, 10, 'RANDOM', 42);
+    expect(a).toEqual(b);
+    expect(new Set(a).size).toBe(10);
+    expect(a[0]).toBeGreaterThanOrEqual(1);
+    expect(a[a.length - 1]).toBeLessThanOrEqual(100);
+
+    const sys = selectSampleIndices(50, 5, 'SYSTEMATIC', 99);
+    expect(sys).toHaveLength(5);
+    expect(new Set(sys).size).toBe(5);
+  });
+
+  it('rejects sampleSize larger than populationSize in schema', () => {
+    const res = createControlTestSchema.safeParse({
+      controlId: '00000000-0000-4000-8000-000000000001',
+      testType: 'TOE',
+      periodLabel: '2026-Q4',
+      populationSize: 5,
+      sampleSize: 10,
+    });
+    expect(res.success).toBe(false);
   });
 });
