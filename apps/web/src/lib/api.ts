@@ -1,12 +1,21 @@
 import type {
   ActionPlanStatus,
+  AnalyticType,
+  AttestationDecision,
+  AttestationType,
+  CampaignStatus,
+  ConnectorType,
   ControlFrequency,
   ControlNature,
   ControlStatus,
   ControlType,
+  DatasetType,
+  ExceptionSeverity,
+  ExceptionStatus,
   IssueSeverity,
   IssueSource,
   IssueStatus,
+  KriStatus,
   PbcStatus,
   Permission,
   Rating,
@@ -14,6 +23,8 @@ import type {
   RiskStatus,
   RiskTreatment,
   Role,
+  RuleRunStatus,
+  RuleSchedule,
   SampleResult,
   SamplingMethod,
   TestConclusion,
@@ -183,7 +194,117 @@ export interface DashboardSummary {
     total: number;
     openPbc: number;
   };
+  ccm: {
+    activeRules: number;
+    avgHealthPct: number | null;
+    openExceptions: number;
+    redKris: number;
+    totalKris: number;
+    pendingAttestations: number;
+  };
   frameworks: FrameworkSummary[];
+}
+
+export interface AnalyticMeta {
+  type: AnalyticType;
+  label: string;
+  description: string;
+  requiredDatasets: DatasetType[];
+}
+
+export interface ConnectorItem {
+  id: string;
+  name: string;
+  type: ConnectorType;
+  datasetType: DatasetType;
+  endpointHost: string | null;
+  status: string;
+  lastSyncAt: string | null;
+  snapshots: Array<{ id: string; recordCount: number; payloadHash: string; ingestedAt: string }>;
+  _count: { snapshots: number };
+}
+
+export interface MonitorRuleItem {
+  id: string;
+  refId: string;
+  name: string;
+  description: string | null;
+  controlId: string;
+  analyticType: AnalyticType;
+  schedule: RuleSchedule;
+  severity: ExceptionSeverity;
+  version: number;
+  isEnabled: boolean;
+  lastRunAt: string | null;
+  lastHealth: number | null;
+  openExceptions: number;
+  totalRuns: number;
+  control: { id: string; refId: string; title: string; isKey: boolean };
+  latestRun: {
+    id: string;
+    status: RuleRunStatus;
+    recordsEvaluated: number;
+    exceptionCount: number;
+    passRate: number;
+    resultHash: string;
+    executedAt: string;
+  } | null;
+}
+
+export interface MonitorExceptionItem {
+  id: string;
+  refId: string;
+  recordKey: string;
+  summary: string;
+  details: Record<string, unknown>;
+  severity: ExceptionSeverity;
+  status: ExceptionStatus;
+  justification: string | null;
+  createdAt: string;
+  rule: { id: string; refId: string; name: string; control: { id: string; refId: string } };
+  assignee: { id: string; name: string } | null;
+  escalatedIssue: { id: string; refId: string; status: IssueStatus } | null;
+}
+
+export interface KriItem {
+  id: string;
+  refId: string;
+  name: string;
+  description: string | null;
+  metricUnit: string;
+  greenMax: number;
+  amberMax: number;
+  currentValue: number | null;
+  status: KriStatus;
+  lastMeasuredAt: string | null;
+  risk: { id: string; refId: string; title: string };
+  monitorRule: { id: string; refId: string; name: string } | null;
+  owner: { id: string; name: string } | null;
+  measurements: Array<{ id: string; value: number; status: KriStatus; notes: string | null; measuredAt: string }>;
+}
+
+export interface AttestationItemRow {
+  id: string;
+  recipientId: string;
+  decision: AttestationDecision;
+  responseNotes: string | null;
+  signatureHash: string | null;
+  signedAt: string | null;
+  recipient: { id: string; name: string; role: Role };
+}
+
+export interface AttestationCampaignItem {
+  id: string;
+  refId: string;
+  title: string;
+  type: AttestationType;
+  periodLabel: string;
+  statement: string;
+  dueDate: string | null;
+  status: CampaignStatus;
+  items: AttestationItemRow[];
+  stats: { total: number; completed: number; pending: number; exceptions: number; completionPct: number };
+  myItem: AttestationItemRow | null;
 }
 
 export interface TestSampleItem {

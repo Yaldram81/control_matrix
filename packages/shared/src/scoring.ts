@@ -3,6 +3,8 @@
  * Thresholds are intentionally centralised so they can later become tenant-configurable.
  */
 
+import type { KriStatus } from './enums';
+
 export const SCALE_MIN = 1;
 export const SCALE_MAX = 5;
 
@@ -57,4 +59,11 @@ export function buildHeatMap(points: Array<{ likelihood: number; impact: number 
     row[p.impact - 1] = (row[p.impact - 1] ?? 0) + 1;
   }
   return grid;
+}
+
+/** Evaluates a KRI metric value against Green/Amber thresholds (lower is healthier). */
+export function evaluateKriStatus(value: number, greenMax: number, amberMax: number): KriStatus {
+  if (value <= greenMax) return 'GREEN';
+  if (value <= amberMax) return 'AMBER';
+  return 'RED';
 }

@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AttestationsModule } from './attestations/attestations.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { SessionAuthGuard } from './auth/session-auth.guard';
+import { CcmModule } from './ccm/ccm.module';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { CsrfGuard } from './common/csrf.guard';
 import { PermissionsGuard } from './common/permissions.guard';
@@ -36,6 +38,8 @@ import { UsersModule } from './users/users.module';
     TestsModule,
     IssuesModule,
     EvidenceModule,
+    CcmModule,
+    AttestationsModule,
     FrameworksModule,
     DashboardModule,
     HealthModule,

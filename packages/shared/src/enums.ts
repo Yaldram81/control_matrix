@@ -87,6 +87,71 @@ export type ActionPlanStatus = (typeof ACTION_PLAN_STATUSES)[number];
 export const PBC_STATUSES = ['OPEN', 'SUBMITTED', 'ACCEPTED', 'REJECTED'] as const;
 export type PbcStatus = (typeof PBC_STATUSES)[number];
 
+/* Continuous Control Monitoring (Phase 2) */
+export const CONNECTOR_TYPES = [
+  'ERP_SAP',
+  'IAM_ENTRA',
+  'HRIS_WORKDAY',
+  'ITSM_SERVICENOW',
+  'CLOUD_AWS',
+  'DEVOPS_GITHUB',
+  'CSV_FEED',
+] as const;
+export type ConnectorType = (typeof CONNECTOR_TYPES)[number];
+
+export const DATASET_TYPES = [
+  'USER_ENTITLEMENT',
+  'EMPLOYEE_HR',
+  'JOURNAL_ENTRY',
+  'VENDOR_PAYMENT',
+  'CHANGE_TICKET',
+  'CLOUD_CONFIG',
+] as const;
+export type DatasetType = (typeof DATASET_TYPES)[number];
+
+export const ANALYTIC_TYPES = [
+  'SOD_CONFLICT',
+  'TERMINATED_ACTIVE_ACCESS',
+  'JOURNAL_ENTRY_ANOMALY',
+  'DUPLICATE_PAYMENT',
+  'UNAPPROVED_PROD_CHANGE',
+  'CLOUD_MISCONFIGURATION',
+] as const;
+export type AnalyticType = (typeof ANALYTIC_TYPES)[number];
+
+export const RULE_SCHEDULES = ['ON_DEMAND', 'HOURLY', 'DAILY', 'WEEKLY'] as const;
+export type RuleSchedule = (typeof RULE_SCHEDULES)[number];
+
+export const RULE_RUN_STATUSES = ['PASSED', 'EXCEPTIONS_FOUND', 'ERROR'] as const;
+export type RuleRunStatus = (typeof RULE_RUN_STATUSES)[number];
+
+export const EXCEPTION_STATUSES = [
+  'OPEN',
+  'INVESTIGATING',
+  'RESOLVED',
+  'FALSE_POSITIVE',
+  'SUPPRESSED',
+  'ESCALATED',
+] as const;
+export type ExceptionStatus = (typeof EXCEPTION_STATUSES)[number];
+
+export const EXCEPTION_SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
+export type ExceptionSeverity = (typeof EXCEPTION_SEVERITIES)[number];
+
+/* Key Risk Indicators (KRIs) */
+export const KRI_STATUSES = ['GREEN', 'AMBER', 'RED'] as const;
+export type KriStatus = (typeof KRI_STATUSES)[number];
+
+/* Attestations & Certifications */
+export const ATTESTATION_TYPES = ['SOX_302', 'CONTROL_OWNER', 'POLICY'] as const;
+export type AttestationType = (typeof ATTESTATION_TYPES)[number];
+
+export const CAMPAIGN_STATUSES = ['DRAFT', 'ACTIVE', 'CLOSED'] as const;
+export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
+
+export const ATTESTATION_DECISIONS = ['PENDING', 'ATTESTED', 'ATTESTED_WITH_EXCEPTIONS', 'DECLINED'] as const;
+export type AttestationDecision = (typeof ATTESTATION_DECISIONS)[number];
+
 /** Human-friendly labels for enum values (e.g. IT_DEPENDENT_MANUAL -> "It dependent manual"). */
 export function humanize(value: string): string {
   const lower = value.toLowerCase().replace(/_/g, ' ');

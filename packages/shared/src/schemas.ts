@@ -1,10 +1,18 @@
 import { z } from 'zod';
 import {
   ACTION_PLAN_STATUSES,
+  ANALYTIC_TYPES,
+  ATTESTATION_DECISIONS,
+  ATTESTATION_TYPES,
+  CAMPAIGN_STATUSES,
+  CONNECTOR_TYPES,
   CONTROL_FREQUENCIES,
   CONTROL_NATURES,
   CONTROL_STATUSES,
   CONTROL_TYPES,
+  DATASET_TYPES,
+  EXCEPTION_SEVERITIES,
+  EXCEPTION_STATUSES,
   ISSUE_SEVERITIES,
   ISSUE_SOURCES,
   ISSUE_STATUSES,
@@ -13,6 +21,7 @@ import {
   RISK_STATUSES,
   RISK_TREATMENTS,
   ROLES,
+  RULE_SCHEDULES,
   SAMPLE_RESULTS,
   SAMPLING_METHODS,
   TEST_CONCLUSIONS,
@@ -348,6 +357,139 @@ export const csvImportSchema = z
   })
   .strict();
 export type CsvImportInput = z.infer<typeof csvImportSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Continuous Control Monitoring (Phase 2)                              */
+/* ------------------------------------------------------------------ */
+
+export const createConnectorSchema = z
+  .object({
+    name: text(120),
+    type: z.enum(CONNECTOR_TYPES),
+    datasetType: z.enum(DATASET_TYPES),
+    endpointHost: optionalText(200),
+    description: optionalText(1000),
+  })
+  .strict();
+export type CreateConnectorInput = z.infer<typeof createConnectorSchema>;
+
+export const ingestSnapshotSchema = z
+  .object({
+    records: z.array(z.record(z.unknown())).min(1).max(10_000),
+  })
+  .strict();
+export type IngestSnapshotInput = z.infer<typeof ingestSnapshotSchema>;
+
+export const createMonitorRuleSchema = z
+  .object({
+    name: text(160),
+    description: optionalText(2000),
+    controlId: uuid,
+    analyticType: z.enum(ANALYTIC_TYPES),
+    schedule: z.enum(RULE_SCHEDULES).default('DAILY'),
+    severity: z.enum(EXCEPTION_SEVERITIES).default('HIGH'),
+    params: z.record(z.unknown()).default({}),
+    isEnabled: z.boolean().default(true),
+  })
+  .strict();
+export type CreateMonitorRuleInput = z.infer<typeof createMonitorRuleSchema>;
+
+export const triageExceptionSchema = z
+  .object({
+    status: z.enum(EXCEPTION_STATUSES),
+    justification: optionalText(2000),
+    assigneeId: uuid.nullable().optional(),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if ((v.status === 'FALSE_POSITIVE' || v.status === 'SUPPRESSED') && (!v.justification || v.justification.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Justification (at least 5 characters) is required when dismissing or suppressing an exception',
+        path: ['justification'],
+      });
+    }
+  });
+export type TriageExceptionInput = z.infer<typeof triageExceptionSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Key Risk Indicators (KRIs)                                           */
+/* ------------------------------------------------------------------ */
+
+export const createKriSchema = z
+  .object({
+    name: text(160),
+    description: optionalText(2000),
+    riskId: uuid,
+    monitorRuleId: uuid.nullable().optional(),
+    metricUnit: text(32).default('exceptions'),
+    greenMax: z.number().finite().min(0),
+    amberMax: z.number().finite().min(0),
+    ownerId: uuid.nullable().optional(),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.amberMax < v.greenMax) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Amber threshold must be greater than or equal to Green threshold',
+        path: ['amberMax'],
+      });
+    }
+  });
+export type CreateKriInput = z.infer<typeof createKriSchema>;
+
+export const measureKriSchema = z
+  .object({
+    value: z.number().finite(),
+    notes: optionalText(1000),
+  })
+  .strict();
+export type MeasureKriInput = z.infer<typeof measureKriSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Attestations & Certifications (SOX 302 / Control Owner)              */
+/* ------------------------------------------------------------------ */
+
+export const createCampaignSchema = z
+  .object({
+    title: text(200),
+    type: z.enum(ATTESTATION_TYPES),
+    periodLabel: text(40),
+    statement: text(4000),
+    dueDate: isoDate,
+    recipientIds: z.array(uuid).min(1).max(500),
+    status: z.enum(CAMPAIGN_STATUSES).default('ACTIVE'),
+  })
+  .strict();
+export type CreateCampaignInput = z.infer<typeof createCampaignSchema>;
+
+export const submitAttestationSchema = z
+  .object({
+    decision: z.enum(['ATTESTED', 'ATTESTED_WITH_EXCEPTIONS', 'DECLINED'] as const),
+    responseNotes: optionalText(3000),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.decision !== 'ATTESTED' && (!v.responseNotes || v.responseNotes.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Explanation notes are required when attesting with exceptions or declining',
+        path: ['responseNotes'],
+      });
+    }
+  });
+export type SubmitAttestationInput = z.infer<typeof submitAttestationSchema>;
+
+export const updateCampaignStatusSchema = z
+  .object({
+    status: z.enum(CAMPAIGN_STATUSES),
+  })
+  .strict();
+export type UpdateCampaignStatusInput = z.infer<typeof updateCampaignStatusSchema>;
+
+// Re-export for convenience
+export { ATTESTATION_DECISIONS };
 
 /* ------------------------------------------------------------------ */
 /* Query params                                                         */

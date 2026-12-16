@@ -94,6 +94,24 @@ export default function DashboardPage() {
               <div className="kpi-value">{data.evidence.total}</div>
               <div className="kpi-sub">{data.evidence.openPbc} open PBC requests</div>
             </div>
+
+            <div className="card">
+              <div className="kpi-label">CCM Control Health</div>
+              <div className="kpi-value">
+                {data.ccm.avgHealthPct === null ? '—' : `${data.ccm.avgHealthPct}%`}
+              </div>
+              <div className="kpi-sub">
+                {data.ccm.activeRules} rules · {data.ccm.openExceptions} open exceptions
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="kpi-label">KRIs &amp; Attestations</div>
+              <div className="kpi-value">{data.ccm.redKris} Red</div>
+              <div className="kpi-sub">
+                {data.ccm.totalKris} KRIs · {data.ccm.pendingAttestations} pending sign-offs
+              </div>
+            </div>
           </div>
 
           <div className="two-col">

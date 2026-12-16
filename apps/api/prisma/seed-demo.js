@@ -25,10 +25,149 @@ function canonical(v) {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
 }
 
+async function seedPhase2IfMissing(tenantId, adminId, users, risks, controls) {
+  const existingRules = await prisma.monitorRule.count({ where: { tenantId } });
+  if (existingRules > 0) return false;
+
+  const sap = await prisma.dataConnector.create({
+    data: {
+      tenantId,
+      name: 'SAP S/4HANA Production (Entitlements)',
+      type: 'ERP_SAP',
+      datasetType: 'USER_ENTITLEMENT',
+      endpointHost: 'sap-prod.internal.acme',
+      createdById: adminId,
+    },
+  });
+  const wd = await prisma.dataConnector.create({
+    data: {
+      tenantId,
+      name: 'Workday HRIS (Employee Lifecycle)',
+      type: 'HRIS_WORKDAY',
+      datasetType: 'EMPLOYEE_HR',
+      endpointHost: 'api.workday.acme',
+      createdById: adminId,
+    },
+  });
+  const aws = await prisma.dataConnector.create({
+    data: {
+      tenantId,
+      name: 'AWS Finance Production Account',
+      type: 'CLOUD_AWS',
+      datasetType: 'CLOUD_CONFIG',
+      endpointHost: 'aws-fin-prod',
+      createdById: adminId,
+    },
+  });
+
+  const cByRef = new Map(controls.map((c) => [c.refId, c]));
+  const rByRef = new Map(risks.map((r) => [r.refId, r]));
+
+  const ruleSod = await prisma.monitorRule.create({
+    data: {
+      tenantId,
+      refId: 'M-0001',
+      name: 'SAP P2P Segregation of Duties Conflict Monitor',
+      controlId: (cByRef.get('C-0001') || controls[0]).id,
+      analyticType: 'SOD_CONFLICT',
+      schedule: 'DAILY',
+      severity: 'CRITICAL',
+      createdById: adminId,
+    },
+  });
+  const ruleTerm = await prisma.monitorRule.create({
+    data: {
+      tenantId,
+      refId: 'M-0002',
+      name: 'Terminated Employee Active Access Monitor',
+      controlId: (cByRef.get('C-0004') || controls[0]).id,
+      analyticType: 'TERMINATED_ACTIVE_ACCESS',
+      schedule: 'HOURLY',
+      severity: 'HIGH',
+      createdById: adminId,
+    },
+  });
+  await prisma.monitorRule.create({
+    data: {
+      tenantId,
+      refId: 'M-0003',
+      name: 'AWS Finance Cloud Encryption & Public Bucket Check',
+      controlId: (cByRef.get('C-0006') || controls[0]).id,
+      analyticType: 'CLOUD_MISCONFIGURATION',
+      schedule: 'HOURLY',
+      severity: 'HIGH',
+      createdById: adminId,
+    },
+  });
+
+  await prisma.kri.create({
+    data: {
+      tenantId,
+      refId: 'KRI-0001',
+      name: 'Active P2P SoD Conflicts in SAP',
+      riskId: (rByRef.get('R-0001') || risks[0]).id,
+      monitorRuleId: ruleSod.id,
+      metricUnit: 'conflicts',
+      greenMax: 0,
+      amberMax: 1,
+      ownerId: adminId,
+    },
+  });
+  await prisma.kri.create({
+    data: {
+      tenantId,
+      refId: 'KRI-0002',
+      name: 'Terminated Employees with Active ERP Access',
+      riskId: (rByRef.get('R-0004') || risks[0]).id,
+      monitorRuleId: ruleTerm.id,
+      metricUnit: 'accounts',
+      greenMax: 0,
+      amberMax: 0,
+      ownerId: adminId,
+    },
+  });
+
+  await prisma.attestationCampaign.create({
+    data: {
+      tenantId,
+      refId: 'ATT-0001',
+      title: 'Q4 2026 SOX 302 Sub-Certification',
+      type: 'SOX_302',
+      periodLabel: '2026-Q4',
+      statement:
+        'I certify that all key internal controls over financial reporting (ICFR) under my area of responsibility operated effectively during Q4 2026, and all known deficiencies have been disclosed.',
+      dueDate: new Date(Date.now() + 14 * 86400_000),
+      status: 'ACTIVE',
+      createdById: adminId,
+      items: {
+        create: users.map((u) => ({ tenantId, recipientId: u.id })),
+      },
+    },
+  });
+
+  await prisma.tenantSequence.createMany({
+    data: [
+      { tenantId, name: 'rule', value: 3 },
+      { tenantId, name: 'kri', value: 2 },
+      { tenantId, name: 'campaign', value: 1 },
+    ],
+    skipDuplicates: true,
+  });
+
+  console.log(`Added Phase 2 demo data (3 connectors [${sap.name}, ${wd.name}, ${aws.name}], 3 CCM rules, 2 KRIs, 1 active SOX 302 campaign).`);
+  return true;
+}
+
 async function main() {
   const existing = await prisma.user.findUnique({ where: { email: 'admin@acmeglobal.demo' } });
   if (existing) {
-    console.log('Demo workspace already exists (admin@acmeglobal.demo). Skipping.');
+    const [users, risks, controls] = await Promise.all([
+      prisma.user.findMany({ where: { tenantId: existing.tenantId, isActive: true } }),
+      prisma.risk.findMany({ where: { tenantId: existing.tenantId, archivedAt: null } }),
+      prisma.control.findMany({ where: { tenantId: existing.tenantId } }),
+    ]);
+    const added = await seedPhase2IfMissing(existing.tenantId, existing.id, users, risks, controls);
+    if (!added) console.log('Demo workspace already has Phase 1 & Phase 2 data (admin@acmeglobal.demo). Skipping.');
     return;
   }
 
@@ -289,6 +428,8 @@ async function main() {
     .update(canonical({ ...event, createdAt: createdAt.toISOString() }), 'utf8')
     .digest('hex');
   await prisma.auditEvent.create({ data: { ...event, hash } });
+
+  await seedPhase2IfMissing(tenant.id, admin.id, [admin, auditor, owner], risks, controls);
 
   console.log('Seeded demo workspace: Acme Global Financial');
   console.log('  Admin:         admin@acmeglobal.demo');

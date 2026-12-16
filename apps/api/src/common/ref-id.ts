@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 export async function nextRefId(
   tx: Prisma.TransactionClient,
   tenantId: string,
-  sequence: 'risk' | 'control' | 'test' | 'issue' | 'evidence' | 'pbc',
+  sequence: 'risk' | 'control' | 'test' | 'issue' | 'evidence' | 'pbc' | 'rule' | 'exception' | 'kri' | 'campaign',
   prefix: string,
 ): Promise<string> {
   const row = await tx.tenantSequence.upsert({

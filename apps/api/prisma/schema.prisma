@@ -140,6 +140,88 @@ enum PbcStatus {
   REJECTED
 }
 
+enum ConnectorType {
+  ERP_SAP
+  IAM_ENTRA
+  HRIS_WORKDAY
+  ITSM_SERVICENOW
+  CLOUD_AWS
+  DEVOPS_GITHUB
+  CSV_FEED
+}
+
+enum DatasetType {
+  USER_ENTITLEMENT
+  EMPLOYEE_HR
+  JOURNAL_ENTRY
+  VENDOR_PAYMENT
+  CHANGE_TICKET
+  CLOUD_CONFIG
+}
+
+enum AnalyticType {
+  SOD_CONFLICT
+  TERMINATED_ACTIVE_ACCESS
+  JOURNAL_ENTRY_ANOMALY
+  DUPLICATE_PAYMENT
+  UNAPPROVED_PROD_CHANGE
+  CLOUD_MISCONFIGURATION
+}
+
+enum RuleSchedule {
+  ON_DEMAND
+  HOURLY
+  DAILY
+  WEEKLY
+}
+
+enum RuleRunStatus {
+  PASSED
+  EXCEPTIONS_FOUND
+  ERROR
+}
+
+enum ExceptionStatus {
+  OPEN
+  INVESTIGATING
+  RESOLVED
+  FALSE_POSITIVE
+  SUPPRESSED
+  ESCALATED
+}
+
+enum ExceptionSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum KriStatus {
+  GREEN
+  AMBER
+  RED
+}
+
+enum AttestationType {
+  SOX_302
+  CONTROL_OWNER
+  POLICY
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+}
+
+enum AttestationDecision {
+  PENDING
+  ATTESTED
+  ATTESTED_WITH_EXCEPTIONS
+  DECLINED
+}
+
 model Tenant {
   id        String   @id @default(uuid()) @db.Uuid
   name      String   @db.VarChar(120)
@@ -151,12 +233,19 @@ model Tenant {
   processes        BusinessProcess[]
   risks            Risk[]
   controls         Control[]
-  controlTests     ControlTest[]
-  issues           Issue[]
-  evidences        Evidence[]
-  evidenceRequests EvidenceRequest[]
-  sequences        TenantSequence[]
-  events           AuditEvent[]
+  controlTests         ControlTest[]
+  issues               Issue[]
+  evidences            Evidence[]
+  evidenceRequests     EvidenceRequest[]
+  connectors           DataConnector[]
+  snapshots            DataSnapshot[]
+  monitorRules         MonitorRule[]
+  ruleRuns             RuleRun[]
+  monitorExceptions    MonitorException[]
+  kris                 Kri[]
+  attestationCampaigns AttestationCampaign[]
+  sequences            TenantSequence[]
+  events               AuditEvent[]
 
   @@map("tenants")
 }
@@ -182,8 +271,11 @@ model User {
   reviewedTests     ControlTest[]     @relation("TestReviewer")
   ownedIssues       Issue[]           @relation("IssueOwner")
   ownedActionPlans  ActionPlan[]      @relation("ActionPlanOwner")
-  uploadedEvidences Evidence[]        @relation("EvidenceUploader")
-  assignedPbcs      EvidenceRequest[] @relation("PbcAssignee")
+  uploadedEvidences  Evidence[]         @relation("EvidenceUploader")
+  assignedPbcs       EvidenceRequest[]  @relation("PbcAssignee")
+  assignedExceptions MonitorException[] @relation("ExceptionAssignee")
+  ownedKris          Kri[]              @relation("KriOwner")
+  attestationItems   AttestationItem[]  @relation("AttestationRecipient")
 
   @@index([tenantId])
   @@map("users")
@@ -245,6 +337,7 @@ model Risk {
   process  BusinessProcess? @relation(fields: [processId], references: [id], onDelete: SetNull)
   owner    User?            @relation("RiskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   controls RiskControl[]
+  kris     Kri[]
 
   @@unique([tenantId, refId])
   @@index([tenantId, archivedAt])
@@ -278,6 +371,7 @@ model Control {
   issues           Issue[]
   evidences        Evidence[]
   evidenceRequests EvidenceRequest[]
+  monitorRules     MonitorRule[]
 
   @@unique([tenantId, refId])
   @@index([tenantId, status])
@@ -444,6 +538,7 @@ model Issue {
   owner       User?        @relation("IssueOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   actionPlans ActionPlan[]
   evidences   Evidence[]
+  exceptions  MonitorException[]
 
   @@unique([tenantId, refId])
   @@index([tenantId, status])
@@ -571,4 +666,216 @@ model BusinessProcess {
   @@unique([tenantId, code])
   @@index([tenantId, entityId])
   @@map("business_processes")
+}
+
+/// Phase 2: Source system connectors for Continuous Control Monitoring.
+/// TODO(security): store connector credentials only as KMS/Vault references, never in DB JSON.
+model DataConnector {
+  id           String        @id @default(uuid()) @db.Uuid
+  tenantId     String        @map("tenant_id") @db.Uuid
+  name         String        @db.VarChar(120)
+  type         ConnectorType
+  datasetType  DatasetType   @map("dataset_type")
+  endpointHost String?       @map("endpoint_host") @db.VarChar(200)
+  description  String?
+  status       String        @default("HEALTHY") @db.VarChar(24)
+  lastSyncAt   DateTime?     @map("last_sync_at")
+  createdById  String        @map("created_by_id") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  snapshots DataSnapshot[]
+
+  @@index([tenantId, datasetType])
+  @@map("data_connectors")
+}
+
+/// Normalized, hash-sealed Common Data Model extract ingested from a connector.
+model DataSnapshot {
+  id          String      @id @default(uuid()) @db.Uuid
+  tenantId    String      @map("tenant_id") @db.Uuid
+  connectorId String      @map("connector_id") @db.Uuid
+  datasetType DatasetType @map("dataset_type")
+  recordCount Int         @map("record_count")
+  payloadHash String      @map("payload_hash") @db.Char(64)
+  records     Json
+  ingestedAt  DateTime    @default(now()) @map("ingested_at")
+
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connector DataConnector @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, datasetType, ingestedAt])
+  @@map("data_snapshots")
+}
+
+/// Automated CCM analytic rule linked to a Control.
+model MonitorRule {
+  id           String            @id @default(uuid()) @db.Uuid
+  tenantId     String            @map("tenant_id") @db.Uuid
+  refId        String            @map("ref_id") @db.VarChar(16)
+  name         String            @db.VarChar(160)
+  description  String?
+  controlId    String            @map("control_id") @db.Uuid
+  analyticType AnalyticType      @map("analytic_type")
+  schedule     RuleSchedule      @default(DAILY)
+  severity     ExceptionSeverity @default(HIGH)
+  params       Json              @default("{}")
+  version      Int               @default(1)
+  isEnabled    Boolean           @default(true) @map("is_enabled")
+  lastRunAt    DateTime?         @map("last_run_at")
+  lastHealth   Int?              @map("last_health")
+  createdById  String            @map("created_by_id") @db.Uuid
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  control    Control            @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  runs       RuleRun[]
+  exceptions MonitorException[]
+  kris       Kri[]
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, controlId])
+  @@map("monitor_rules")
+}
+
+/// Immutable audit lineage for every CCM rule execution.
+model RuleRun {
+  id               String        @id @default(uuid()) @db.Uuid
+  tenantId         String        @map("tenant_id") @db.Uuid
+  ruleId           String        @map("rule_id") @db.Uuid
+  ruleVersion      Int           @map("rule_version")
+  status           RuleRunStatus
+  recordsEvaluated Int           @map("records_evaluated")
+  exceptionCount   Int           @map("exception_count")
+  passRate         Int           @map("pass_rate")
+  snapshotHashes   Json          @map("snapshot_hashes")
+  resultHash       String        @map("result_hash") @db.Char(64)
+  executedById     String?       @map("executed_by_id") @db.Uuid
+  executedAt       DateTime      @default(now()) @map("executed_at")
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rule       MonitorRule        @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  exceptions MonitorException[]
+
+  @@index([tenantId, ruleId, executedAt])
+  @@map("rule_runs")
+}
+
+/// Exceptions raised by CCM rule runs, with triage & escalation to Issues.
+model MonitorException {
+  id               String            @id @default(uuid()) @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  refId            String            @map("ref_id") @db.VarChar(16)
+  ruleId           String            @map("rule_id") @db.Uuid
+  runId            String            @map("run_id") @db.Uuid
+  recordKey        String            @map("record_key") @db.VarChar(160)
+  summary          String            @db.VarChar(400)
+  details          Json
+  severity         ExceptionSeverity
+  status           ExceptionStatus   @default(OPEN)
+  justification    String?
+  assigneeId       String?           @map("assignee_id") @db.Uuid
+  escalatedIssueId String?           @map("escalated_issue_id") @db.Uuid
+  resolvedAt       DateTime?         @map("resolved_at")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  tenant         Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rule           MonitorRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  run            RuleRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
+  assignee       User?       @relation("ExceptionAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  escalatedIssue Issue?      @relation(fields: [escalatedIssueId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, status])
+  @@index([tenantId, ruleId])
+  @@map("monitor_exceptions")
+}
+
+/// Key Risk Indicators (KRIs) with RAG breach thresholds and optional CCM auto-feed.
+model Kri {
+  id             String     @id @default(uuid()) @db.Uuid
+  tenantId       String     @map("tenant_id") @db.Uuid
+  refId          String     @map("ref_id") @db.VarChar(16)
+  name           String     @db.VarChar(160)
+  description    String?
+  riskId         String     @map("risk_id") @db.Uuid
+  monitorRuleId  String?    @map("monitor_rule_id") @db.Uuid
+  metricUnit     String     @default("exceptions") @map("metric_unit") @db.VarChar(32)
+  greenMax       Float      @map("green_max")
+  amberMax       Float      @map("amber_max")
+  currentValue   Float?     @map("current_value")
+  status         KriStatus  @default(GREEN)
+  ownerId        String?    @map("owner_id") @db.Uuid
+  lastMeasuredAt DateTime?  @map("last_measured_at")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  risk         Risk             @relation(fields: [riskId], references: [id], onDelete: Cascade)
+  monitorRule  MonitorRule?     @relation(fields: [monitorRuleId], references: [id], onDelete: SetNull)
+  owner        User?            @relation("KriOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  measurements KriMeasurement[]
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, riskId])
+  @@map("kris")
+}
+
+model KriMeasurement {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  kriId      String    @map("kri_id") @db.Uuid
+  value      Float
+  status     KriStatus
+  notes      String?
+  measuredAt DateTime  @default(now()) @map("measured_at")
+
+  kri Kri @relation(fields: [kriId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, kriId, measuredAt])
+  @@map("kri_measurements")
+}
+
+/// Attestation & SOX 302 sub-certification campaigns.
+model AttestationCampaign {
+  id          String          @id @default(uuid()) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  refId       String          @map("ref_id") @db.VarChar(16)
+  title       String          @db.VarChar(200)
+  type        AttestationType
+  periodLabel String          @map("period_label") @db.VarChar(40)
+  statement   String
+  dueDate     DateTime?       @map("due_date") @db.Date
+  status      CampaignStatus  @default(ACTIVE)
+  createdById String          @map("created_by_id") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  tenant Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items  AttestationItem[]
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, status])
+  @@map("attestation_campaigns")
+}
+
+model AttestationItem {
+  id            String              @id @default(uuid()) @db.Uuid
+  tenantId      String              @map("tenant_id") @db.Uuid
+  campaignId    String              @map("campaign_id") @db.Uuid
+  recipientId   String              @map("recipient_id") @db.Uuid
+  decision      AttestationDecision @default(PENDING)
+  responseNotes String?             @map("response_notes")
+  signatureHash String?             @map("signature_hash") @db.Char(64)
+  signedAt      DateTime?           @map("signed_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+
+  campaign  AttestationCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  recipient User                @relation("AttestationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, recipientId])
+  @@index([tenantId, recipientId])
+  @@map("attestation_items")
 }

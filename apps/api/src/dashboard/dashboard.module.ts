@@ -13,7 +13,19 @@ export class DashboardService {
   ) {}
 
   async summary(tenantId: string) {
-    const [risks, controls, tests, issues, evidenceCount, openPbcCount, frameworks] = await Promise.all([
+    const [
+      risks,
+      controls,
+      tests,
+      issues,
+      evidenceCount,
+      openPbcCount,
+      rules,
+      openExceptions,
+      kris,
+      pendingAttestations,
+      frameworks,
+    ] = await Promise.all([
       this.prisma.risk.findMany({
         where: { tenantId, archivedAt: null },
         select: {
@@ -39,6 +51,12 @@ export class DashboardService {
       }),
       this.prisma.evidence.count({ where: { tenantId } }),
       this.prisma.evidenceRequest.count({ where: { tenantId, status: { in: ['OPEN', 'REJECTED'] } } }),
+      this.prisma.monitorRule.findMany({ where: { tenantId, isEnabled: true }, select: { lastHealth: true } }),
+      this.prisma.monitorException.count({ where: { tenantId, status: { in: ['OPEN', 'INVESTIGATING'] } } }),
+      this.prisma.kri.findMany({ where: { tenantId }, select: { status: true } }),
+      this.prisma.attestationItem.count({
+        where: { tenantId, decision: 'PENDING', campaign: { status: 'ACTIVE' } },
+      }),
       this.frameworks.listWithCoverage(tenantId),
     ]);
 
@@ -59,6 +77,12 @@ export class DashboardService {
     const significantOrMaterial = openIssues.filter(
       (i) => i.severity === 'SIGNIFICANT_DEFICIENCY' || i.severity === 'MATERIAL_WEAKNESS',
     ).length;
+
+    const measuredRules = rules.filter((r) => r.lastHealth !== null);
+    const avgHealthPct =
+      measuredRules.length === 0
+        ? null
+        : Math.round(measuredRules.reduce((acc, r) => acc + (r.lastHealth ?? 0), 0) / measuredRules.length);
 
     return {
       risks: {
@@ -96,6 +120,14 @@ export class DashboardService {
       evidence: {
         total: evidenceCount,
         openPbc: openPbcCount,
+      },
+      ccm: {
+        activeRules: rules.length,
+        avgHealthPct,
+        openExceptions,
+        redKris: kris.filter((k) => k.status === 'RED').length,
+        totalKris: kris.length,
+        pendingAttestations,
       },
       frameworks,
     };
