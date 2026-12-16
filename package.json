@@ -9,6 +9,8 @@
   },
   "scripts": {
     "build": "pnpm -r --filter @controlmatrix/shared build && pnpm -r --filter !@controlmatrix/shared build",
+    "dev": "node scripts/run-all.mjs dev",
+    "start": "node scripts/run-all.mjs start",
     "dev:api": "pnpm --filter @controlmatrix/api dev",
     "dev:web": "pnpm --filter @controlmatrix/web dev",
     "test": "pnpm -r test",

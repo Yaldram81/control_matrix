@@ -59,12 +59,11 @@ pnpm db:migrate
 pnpm db:seed
 ```
 
-### 4. Start API & Web App
-In two terminals:
+### 4. Start API & Web App (single command)
 ```powershell
-pnpm dev:api   # http://127.0.0.1:4000/api
-pnpm dev:web   # http://127.0.0.1:3000
+pnpm dev       # starts API (http://127.0.0.1:4000/api) + Web UI (http://127.0.0.1:3000)
 ```
+For production builds (`pnpm build`), run `pnpm start`.
 
 Visit `http://127.0.0.1:3000/register` to create your first tenant and admin account.
 
