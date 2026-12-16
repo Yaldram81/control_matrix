@@ -67,3 +67,27 @@ export function evaluateKriStatus(value: number, greenMax: number, amberMax: num
   if (value <= amberMax) return 'AMBER';
   return 'RED';
 }
+
+/**
+ * Computes a vendor risk score (1-25) from 5 domain maturity scores (each 1=weak .. 5=strong).
+ * Higher maturity lowers risk: riskScore = 26 - sum(5 domain scores).
+ */
+export function scoreVendorAssessment(domains: {
+  securityScore: number;
+  privacyScore: number;
+  resilienceScore: number;
+  complianceScore: number;
+  financialScore: number;
+}): { riskScore: number; riskRating: Rating } {
+  const values = [
+    domains.securityScore,
+    domains.privacyScore,
+    domains.resilienceScore,
+    domains.complianceScore,
+    domains.financialScore,
+  ];
+  for (const v of values) assertOnScale(v, 'domainScore');
+  const sum = values.reduce((a, b) => a + b, 0); // 5..25
+  const riskScoreVal = Math.min(25, Math.max(1, 26 - sum));
+  return { riskScore: riskScoreVal, riskRating: ratingForScore(riskScoreVal) };
+}

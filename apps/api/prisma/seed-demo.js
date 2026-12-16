@@ -268,6 +268,152 @@ async function seedPhase3IfMissing(tenantId, adminId, users, controls) {
   return true;
 }
 
+async function seedPhase4IfMissing(tenantId, adminId) {
+  const existingVendors = await prisma.vendor.count({ where: { tenantId } });
+  if (existingVendors > 0) return false;
+
+  const v1 = await prisma.vendor.create({
+    data: {
+      tenantId,
+      refId: 'VND-0001',
+      name: 'Amazon Web Services (AWS)',
+      category: 'Cloud Infrastructure',
+      tier: 'TIER_1_CRITICAL',
+      dataAccess: 'PII_REGULATED',
+      hasSoc2Report: true,
+      hasIso27001: true,
+      riskScore: 4,
+      riskRating: 'LOW',
+      lastAssessedAt: new Date(),
+      ownerId: adminId,
+      createdById: adminId,
+      assessments: {
+        create: {
+          tenantId,
+          securityScore: 5,
+          privacyScore: 4,
+          resilienceScore: 5,
+          complianceScore: 5,
+          financialScore: 5,
+          riskScore: 4,
+          riskRating: 'LOW',
+          summary: 'SOC 2 Type II and ISO 27001 certificates current; shared responsibility controls verified.',
+          assessedById: adminId,
+        },
+      },
+    },
+  });
+
+  await prisma.vendor.create({
+    data: {
+      tenantId,
+      refId: 'VND-0002',
+      name: 'PayStream Global Clearing',
+      category: 'Payment Processor',
+      tier: 'TIER_1_CRITICAL',
+      dataAccess: 'PII_REGULATED',
+      hasSoc2Report: true,
+      hasIso27001: false,
+      riskScore: 11,
+      riskRating: 'HIGH',
+      lastAssessedAt: new Date(),
+      ownerId: adminId,
+      createdById: adminId,
+      assessments: {
+        create: {
+          tenantId,
+          securityScore: 3,
+          privacyScore: 3,
+          resilienceScore: 3,
+          complianceScore: 3,
+          financialScore: 3,
+          riskScore: 11,
+          riskRating: 'HIGH',
+          summary: 'SOC 2 Type II had one qualified exception on logging; follow-up bridge letter requested.',
+          assessedById: adminId,
+        },
+      },
+    },
+  });
+
+  const dora = await prisma.framework.findUnique({ where: { code: 'DORA' } });
+  const pci = await prisma.framework.findUnique({ where: { code: 'PCI-DSS-4.0' } });
+
+  await prisma.regulatoryUpdate.createMany({
+    data: [
+      {
+        tenantId,
+        refId: 'REG-0001',
+        sourceKey: 'DORA-2026-ICT-REGISTER',
+        regulator: 'EBA / ESMA / EIOPA',
+        jurisdiction: 'European Union',
+        title: 'DORA Register of Information & Critical ICT Third-Party Oversight',
+        summary: 'Mandates ICT third-party concentration register and resilience testing across Tier 1 cloud/payment vendors.',
+        impactLevel: 'CRITICAL',
+        status: 'ASSESSING',
+        effectiveDate: new Date('2026-04-30T00:00:00Z'),
+        frameworkId: dora ? dora.id : null,
+        ownerId: adminId,
+      },
+      {
+        tenantId,
+        refId: 'REG-0002',
+        sourceKey: 'PCIDSS-401-MFA-SCRIPTS',
+        regulator: 'PCI SSC',
+        jurisdiction: 'Global',
+        title: 'PCI DSS 4.0.1 Mandatory MFA & Client-Side Payment Script Integrity',
+        summary: 'Enforces MFA for all CDE access and automated log reviews.',
+        impactLevel: 'HIGH',
+        status: 'APPLICABLE',
+        effectiveDate: new Date('2026-03-31T00:00:00Z'),
+        frameworkId: pci ? pci.id : null,
+        ownerId: adminId,
+      },
+    ],
+  });
+
+  const adminUser = await prisma.user.findUnique({ where: { id: adminId }, select: { passwordHash: true } });
+  const extEmail = 'external@big4.demo';
+  let extUser = await prisma.user.findUnique({ where: { email: extEmail } });
+  if (!extUser && adminUser) {
+    extUser = await prisma.user.create({
+      data: {
+        tenantId,
+        email: extEmail,
+        name: 'Sarah Jenkins (External Auditor - Big4 LLP)',
+        role: 'EXTERNAL_AUDITOR',
+        passwordHash: adminUser.passwordHash,
+      },
+    });
+  }
+  if (extUser) {
+    await prisma.externalAuditorGrant.create({
+      data: {
+        tenantId,
+        refId: 'EXT-0001',
+        firmName: 'Big4 Assurance LLP',
+        auditorUserId: extUser.id,
+        periodLabel: 'FY2026',
+        scopeNotes: 'Read-only reliance access to approved SOX ICFR tests, evidence vault, and audit chain.',
+        expiresAt: new Date(Date.now() + 120 * 86400_000),
+        grantedById: adminId,
+      },
+    });
+  }
+
+  await prisma.tenantSequence.createMany({
+    data: [
+      { tenantId, name: 'vendor', value: 2 },
+      { tenantId, name: 'reg', value: 2 },
+      { tenantId, name: 'grant', value: 1 },
+    ],
+    skipDuplicates: true,
+  });
+
+  console.log(`Added Phase 4 demo data (${v1.refId}, VND-0002, REG-0001, REG-0002, EXT-0001 for external@big4.demo).`);
+  return true;
+}
+
 async function main() {
   const existing = await prisma.user.findUnique({ where: { email: 'admin@acmeglobal.demo' } });
   if (existing) {
@@ -278,7 +424,8 @@ async function main() {
     ]);
     const added2 = await seedPhase2IfMissing(existing.tenantId, existing.id, users, risks, controls);
     const added3 = await seedPhase3IfMissing(existing.tenantId, existing.id, users, controls);
-    if (!added2 && !added3) console.log('Demo workspace already has Phase 1, 2 & 3 data (admin@acmeglobal.demo). Skipping.');
+    const added4 = await seedPhase4IfMissing(existing.tenantId, existing.id);
+    if (!added2 && !added3 && !added4) console.log('Demo workspace already has Phase 1-4 data (admin@acmeglobal.demo). Skipping.');
     return;
   }
 
@@ -542,6 +689,7 @@ async function main() {
 
   await seedPhase2IfMissing(tenant.id, admin.id, [admin, auditor, owner], risks, controls);
   await seedPhase3IfMissing(tenant.id, admin.id, [admin, auditor, owner], controls);
+  await seedPhase4IfMissing(tenant.id, admin.id);
 
   console.log('Seeded demo workspace: Acme Global Financial');
   console.log('  Admin:         admin@acmeglobal.demo');

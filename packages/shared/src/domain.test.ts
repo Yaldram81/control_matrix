@@ -1,4 +1,4 @@
-import { buildHeatMap, rate, ratingForScore, riskReduction, riskScore } from './scoring';
+import { buildHeatMap, evaluateKriStatus, rate, ratingForScore, riskReduction, riskScore, scoreVendorAssessment } from './scoring';
 import { recommendedSampleSize, selectSampleIndices } from './sampling';
 import { createControlTestSchema, createRiskSchema, residualIssue } from './schemas';
 import { hasPermission } from './permissions';
@@ -114,5 +114,35 @@ describe('control sampling', () => {
       sampleSize: 10,
     });
     expect(res.success).toBe(false);
+  });
+});
+
+describe('Phase 2 & 4 scoring helpers', () => {
+  it('evaluates KRI RAG thresholds', () => {
+    expect(evaluateKriStatus(0, 0, 2)).toBe('GREEN');
+    expect(evaluateKriStatus(2, 0, 2)).toBe('AMBER');
+    expect(evaluateKriStatus(3, 0, 2)).toBe('RED');
+  });
+
+  it('scores vendor assessments inversely to maturity (5x5)', () => {
+    expect(
+      scoreVendorAssessment({
+        securityScore: 5,
+        privacyScore: 5,
+        resilienceScore: 5,
+        complianceScore: 5,
+        financialScore: 5,
+      }),
+    ).toEqual({ riskScore: 1, riskRating: 'LOW' });
+
+    expect(
+      scoreVendorAssessment({
+        securityScore: 1,
+        privacyScore: 1,
+        resilienceScore: 2,
+        complianceScore: 1,
+        financialScore: 2,
+      }),
+    ).toEqual({ riskScore: 19, riskRating: 'CRITICAL' });
   });
 });

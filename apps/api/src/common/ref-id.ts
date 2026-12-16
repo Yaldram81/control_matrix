@@ -19,7 +19,10 @@ export async function nextRefId(
     | 'workpaper'
     | 'finding'
     | 'policy'
-    | 'waiver',
+    | 'waiver'
+    | 'vendor'
+    | 'reg'
+    | 'grant',
   prefix: string,
 ): Promise<string> {
   const row = await tx.tenantSequence.upsert({

@@ -3,7 +3,7 @@
  * Values are persisted in the database, so treat them as a public contract.
  */
 
-export const ROLES = ['ADMIN', 'RISK_MANAGER', 'CONTROL_OWNER', 'AUDITOR', 'VIEWER'] as const;
+export const ROLES = ['ADMIN', 'RISK_MANAGER', 'CONTROL_OWNER', 'AUDITOR', 'EXTERNAL_AUDITOR', 'VIEWER'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const RISK_CATEGORIES = [
@@ -171,6 +171,23 @@ export type PolicyStatus = (typeof POLICY_STATUSES)[number];
 
 export const WAIVER_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'] as const;
 export type WaiverStatus = (typeof WAIVER_STATUSES)[number];
+
+/* Third-Party / Vendor Risk Management (Phase 4) */
+export const VENDOR_TIERS = ['TIER_1_CRITICAL', 'TIER_2_HIGH', 'TIER_3_MEDIUM', 'TIER_4_LOW'] as const;
+export type VendorTier = (typeof VENDOR_TIERS)[number];
+
+export const VENDOR_STATUSES = ['ONBOARDING', 'ACTIVE', 'UNDER_REVIEW', 'OFFBOARDING', 'TERMINATED'] as const;
+export type VendorStatus = (typeof VENDOR_STATUSES)[number];
+
+export const DATA_ACCESS_LEVELS = ['NONE', 'INTERNAL', 'CONFIDENTIAL', 'PII_REGULATED'] as const;
+export type DataAccessLevel = (typeof DATA_ACCESS_LEVELS)[number];
+
+/* Regulatory Change Management (Phase 4) */
+export const REG_CHANGE_STATUSES = ['NEW', 'ASSESSING', 'APPLICABLE', 'IMPLEMENTED', 'NOT_APPLICABLE'] as const;
+export type RegChangeStatus = (typeof REG_CHANGE_STATUSES)[number];
+
+export const REG_IMPACT_LEVELS = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
+export type RegImpactLevel = (typeof REG_IMPACT_LEVELS)[number];
 
 /** Human-friendly labels for enum values (e.g. IT_DEPENDENT_MANUAL -> "It dependent manual"). */
 export function humanize(value: string): string {

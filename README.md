@@ -10,10 +10,13 @@ Enterprise **Internal Controls, Risk Assessment & Continuous Auditing (GRC)** pl
 
 ```text
 apps/
-  api/        NestJS modular monolith (auth, tenancy, audit log, risks, controls, frameworks, dashboard)
-  web/        Next.js 15 App Router UI + BFF proxy (/api/* -> API)
+  api/        NestJS modular monolith (Phases 1-4: auth, tenancy/RLS, audit log, org/processes,
+              risks, controls, RCM CSV, testing/sampling, issues, evidence vault, CCM/connectors,
+              KRIs, SOX 302 attestations, internal audit, policies/waivers, TPRM, regchange,
+              external auditor portal, responsible-AI assistant)
+  web/        Next.js 15 App Router UI (24 routes) + BFF proxy (/api/* -> API)
 packages/
-  shared/     Shared TypeScript domain enums, 5x5 risk scoring, RBAC permissions, Zod schemas
+  shared/     Shared TypeScript domain enums, 5x5 & vendor scoring, AICPA sampling, RBAC, Zod schemas
 infra/
   db/         PostgreSQL least-privilege bootstrap (migrator vs app role)
   docker-compose.yml

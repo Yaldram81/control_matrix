@@ -9,6 +9,7 @@ import type {
   ControlNature,
   ControlStatus,
   ControlType,
+  DataAccessLevel,
   DatasetType,
   EngagementStatus,
   ExceptionSeverity,
@@ -23,6 +24,8 @@ import type {
   Permission,
   PolicyStatus,
   Rating,
+  RegChangeStatus,
+  RegImpactLevel,
   RiskCategory,
   RiskStatus,
   RiskTreatment,
@@ -34,6 +37,8 @@ import type {
   TestConclusion,
   TestStatus,
   TestType,
+  VendorStatus,
+  VendorTier,
   WaiverStatus,
   WorkpaperStatus,
 } from '@controlmatrix/shared';
@@ -405,6 +410,103 @@ export interface AiMappingSuggestion {
   requirementTitle: string;
   confidencePct: number;
   matchedConcepts: string[];
+}
+
+export interface VendorItem {
+  id: string;
+  refId: string;
+  name: string;
+  category: string;
+  tier: VendorTier;
+  status: VendorStatus;
+  dataAccess: DataAccessLevel;
+  hasSoc2Report: boolean;
+  hasIso27001: boolean;
+  contractRenewalDate: string | null;
+  riskScore: number | null;
+  riskRating: Rating | null;
+  lastAssessedAt: string | null;
+  owner: { id: string; name: string } | null;
+  assessments: Array<{
+    id: string;
+    securityScore: number;
+    privacyScore: number;
+    resilienceScore: number;
+    complianceScore: number;
+    financialScore: number;
+    riskScore: number;
+    riskRating: string;
+    summary: string | null;
+    assessedAt: string;
+  }>;
+}
+
+export interface RegUpdateItem {
+  id: string;
+  refId: string;
+  regulator: string;
+  jurisdiction: string;
+  title: string;
+  summary: string;
+  impactLevel: RegImpactLevel;
+  status: RegChangeStatus;
+  impactNotes: string | null;
+  effectiveDate: string | null;
+  framework: { id: string; code: string; name: string } | null;
+  owner: { id: string; name: string } | null;
+}
+
+export interface AuditorGrantItem {
+  id: string;
+  refId: string;
+  firmName: string;
+  auditorUserId: string;
+  periodLabel: string;
+  scopeNotes: string | null;
+  expiresAt: string;
+  revokedAt: string | null;
+  auditorUser: { id: string; name: string; role: Role; isActive: boolean };
+}
+
+export interface PortalOverview {
+  activeGrant: { refId: string; firmName: string; periodLabel: string; expiresAt: string; scopeNotes: string | null } | null;
+  chainIntegrity: { valid: boolean; checked: number; brokenAtSeq: number | null };
+  frameworks: FrameworkSummary[];
+  approvedTests: Array<{
+    id: string;
+    refId: string;
+    testType: TestType;
+    periodLabel: string;
+    conclusion: TestConclusion;
+    sampleSize: number;
+    populationSize: number;
+    signedOffAt: string | null;
+    control: { refId: string; title: string; isKey: boolean };
+    preparer: { name: string };
+    reviewer: { name: string } | null;
+  }>;
+  evidences: Array<{
+    id: string;
+    refId: string;
+    title: string;
+    originalName: string;
+    sizeBytes: number;
+    sha256: string;
+    createdAt: string;
+    control: { refId: string } | null;
+    controlTest: { refId: string } | null;
+  }>;
+  publishedPolicies: Array<{ id: string; refId: string; title: string; category: string; version: number }>;
+  ccmRuns: Array<{
+    id: string;
+    status: RuleRunStatus;
+    recordsEvaluated: number;
+    exceptionCount: number;
+    passRate: number;
+    resultHash: string;
+    executedAt: string;
+    rule: { refId: string; name: string; control: { refId: string } };
+  }>;
 }
 
 export interface TestSampleItem {

@@ -19,11 +19,14 @@ import { HealthModule } from './health/health.module';
 import { IssuesModule } from './issues/issues.module';
 import { OrgModule } from './org/org.module';
 import { PoliciesModule } from './policies/policies.module';
+import { PortalModule } from './portal/portal.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RcmModule } from './rcm/rcm.module';
+import { RegChangeModule } from './regchange/regchange.module';
 import { RisksModule } from './risks/risks.module';
 import { TestsModule } from './tests/tests.module';
 import { UsersModule } from './users/users.module';
+import { VendorsModule } from './vendors/vendors.module';
 
 @Module({
   imports: [
@@ -45,6 +48,9 @@ import { UsersModule } from './users/users.module';
     AttestationsModule,
     EngagementsModule,
     PoliciesModule,
+    VendorsModule,
+    RegChangeModule,
+    PortalModule,
     AiModule,
     FrameworksModule,
     DashboardModule,

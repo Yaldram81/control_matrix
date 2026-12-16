@@ -27,6 +27,12 @@ export const PERMISSIONS = [
   'engagement:write',
   'policy:read',
   'policy:write',
+  'vendor:read',
+  'vendor:write',
+  'regchange:read',
+  'regchange:write',
+  'portal:read',
+  'portal:manage',
   'ai:use',
   'audit:read',
   'user:read',
@@ -46,6 +52,9 @@ const READ_ALL: Permission[] = [
   'attestation:read',
   'engagement:read',
   'policy:read',
+  'vendor:read',
+  'regchange:read',
+  'portal:read',
   'ai:use',
 ];
 
@@ -63,6 +72,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'ccm:write',
     'attestation:manage',
     'policy:write',
+    'vendor:write',
+    'regchange:write',
+    'portal:manage',
     'user:read',
   ],
   CONTROL_OWNER: [...READ_ALL, 'issue:write', 'evidence:write', 'user:read'],
@@ -74,9 +86,13 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'evidence:write',
     'ccm:write',
     'engagement:write',
+    'vendor:write',
+    'regchange:write',
     'audit:read',
     'user:read',
   ],
+  // Strictly scoped, read-only reliance permissions for external audit firms.
+  EXTERNAL_AUDITOR: ['portal:read', 'evidence:read', 'framework:read', 'audit:read'],
   VIEWER: [...READ_ALL],
 };
 

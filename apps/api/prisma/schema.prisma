@@ -16,6 +16,7 @@ enum Role {
   RISK_MANAGER
   CONTROL_OWNER
   AUDITOR
+  EXTERNAL_AUDITOR
   VIEWER
 }
 
@@ -266,6 +267,43 @@ enum WaiverStatus {
   EXPIRED
 }
 
+enum VendorTier {
+  TIER_1_CRITICAL
+  TIER_2_HIGH
+  TIER_3_MEDIUM
+  TIER_4_LOW
+}
+
+enum VendorStatus {
+  ONBOARDING
+  ACTIVE
+  UNDER_REVIEW
+  OFFBOARDING
+  TERMINATED
+}
+
+enum DataAccessLevel {
+  NONE
+  INTERNAL
+  CONFIDENTIAL
+  PII_REGULATED
+}
+
+enum RegChangeStatus {
+  NEW
+  ASSESSING
+  APPLICABLE
+  IMPLEMENTED
+  NOT_APPLICABLE
+}
+
+enum RegImpactLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
 model Tenant {
   id        String   @id @default(uuid()) @db.Uuid
   name      String   @db.VarChar(120)
@@ -291,6 +329,9 @@ model Tenant {
   engagements          AuditEngagement[]
   policies             Policy[]
   policyExceptions     PolicyException[]
+  vendors              Vendor[]
+  regulatoryUpdates    RegulatoryUpdate[]
+  auditorGrants        ExternalAuditorGrant[]
   aiLogs               AiInteractionLog[]
   sequences            TenantSequence[]
   events               AuditEvent[]
@@ -328,8 +369,11 @@ model User {
   preparedWorkpapers Workpaper[]        @relation("WorkpaperPreparer")
   reviewedWorkpapers Workpaper[]        @relation("WorkpaperReviewer")
   ownedPolicies      Policy[]           @relation("PolicyOwner")
-  requestedWaivers   PolicyException[]  @relation("WaiverRequester")
-  decidedWaivers     PolicyException[]  @relation("WaiverApprover")
+  requestedWaivers   PolicyException[]      @relation("WaiverRequester")
+  decidedWaivers     PolicyException[]      @relation("WaiverApprover")
+  ownedVendors       Vendor[]               @relation("VendorOwner")
+  ownedRegUpdates    RegulatoryUpdate[]     @relation("RegOwner")
+  externalGrants     ExternalAuditorGrant[] @relation("ExternalAuditorUser")
 
   @@index([tenantId])
   @@map("users")
@@ -457,7 +501,8 @@ model Framework {
   name    String @db.VarChar(200)
   version String @db.VarChar(32)
 
-  requirements Requirement[]
+  requirements      Requirement[]
+  regulatoryUpdates RegulatoryUpdate[]
 
   @@map("frameworks")
 }
@@ -1112,4 +1157,107 @@ model AiInteractionLog {
 
   @@index([tenantId, createdAt])
   @@map("ai_interaction_logs")
+}
+
+/// Phase 4: Third-Party / Vendor Risk Management (TPRM).
+model Vendor {
+  id                  String          @id @default(uuid()) @db.Uuid
+  tenantId            String          @map("tenant_id") @db.Uuid
+  refId               String          @map("ref_id") @db.VarChar(16)
+  name                String          @db.VarChar(160)
+  category            String          @db.VarChar(80)
+  tier                VendorTier
+  status              VendorStatus    @default(ACTIVE)
+  dataAccess          DataAccessLevel @default(INTERNAL) @map("data_access")
+  hasSoc2Report       Boolean         @default(false) @map("has_soc2_report")
+  hasIso27001         Boolean         @default(false) @map("has_iso27001")
+  contractRenewalDate DateTime?       @map("contract_renewal_date") @db.Date
+  riskScore           Int?            @map("risk_score") @db.SmallInt
+  riskRating          String?         @map("risk_rating") @db.VarChar(16)
+  lastAssessedAt      DateTime?       @map("last_assessed_at")
+  ownerId             String?         @map("owner_id") @db.Uuid
+  notes               String?
+  createdById         String          @map("created_by_id") @db.Uuid
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner       User?              @relation("VendorOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  assessments VendorAssessment[]
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, tier])
+  @@map("vendors")
+}
+
+model VendorAssessment {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  vendorId        String   @map("vendor_id") @db.Uuid
+  securityScore   Int      @map("security_score") @db.SmallInt
+  privacyScore    Int      @map("privacy_score") @db.SmallInt
+  resilienceScore Int      @map("resilience_score") @db.SmallInt
+  complianceScore Int      @map("compliance_score") @db.SmallInt
+  financialScore  Int      @map("financial_score") @db.SmallInt
+  riskScore       Int      @map("risk_score") @db.SmallInt
+  riskRating      String   @map("risk_rating") @db.VarChar(16)
+  summary         String?
+  assessedById    String   @map("assessed_by_id") @db.Uuid
+  assessedAt      DateTime @default(now()) @map("assessed_at")
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, vendorId, assessedAt])
+  @@map("vendor_assessments")
+}
+
+/// Phase 4: Regulatory Change Management Feed.
+model RegulatoryUpdate {
+  id            String          @id @default(uuid()) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  refId         String          @map("ref_id") @db.VarChar(16)
+  sourceKey     String?         @map("source_key") @db.VarChar(80)
+  regulator     String          @db.VarChar(80)
+  jurisdiction  String          @db.VarChar(80)
+  title         String          @db.VarChar(200)
+  summary       String
+  impactLevel   RegImpactLevel  @default(HIGH) @map("impact_level")
+  status        RegChangeStatus @default(NEW)
+  impactNotes   String?         @map("impact_notes")
+  effectiveDate DateTime?       @map("effective_date") @db.Date
+  frameworkId   String?         @map("framework_id") @db.Uuid
+  ownerId       String?         @map("owner_id") @db.Uuid
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  framework Framework? @relation(fields: [frameworkId], references: [id], onDelete: SetNull)
+  owner     User?      @relation("RegOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, refId])
+  @@unique([tenantId, sourceKey])
+  @@index([tenantId, status])
+  @@map("regulatory_updates")
+}
+
+/// Phase 4: Scoped read-only reliance access grants for external audit firms.
+model ExternalAuditorGrant {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  refId         String    @map("ref_id") @db.VarChar(16)
+  firmName      String    @map("firm_name") @db.VarChar(160)
+  auditorUserId String    @map("auditor_user_id") @db.Uuid
+  periodLabel   String    @map("period_label") @db.VarChar(40)
+  scopeNotes    String?   @map("scope_notes")
+  expiresAt     DateTime  @map("expires_at") @db.Date
+  revokedAt     DateTime? @map("revoked_at")
+  grantedById   String    @map("granted_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  auditorUser User   @relation("ExternalAuditorUser", fields: [auditorUserId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, auditorUserId])
+  @@map("external_auditor_grants")
 }

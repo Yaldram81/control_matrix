@@ -1,16 +1,24 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { HeatMap } from '@/components/HeatMap';
 import { ApiError, apiFetch, type DashboardSummary } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 
 export default function DashboardPage() {
+  const { user } = useAuth();
+  const router = useRouter();
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (user?.role === 'EXTERNAL_AUDITOR') {
+      router.replace('/portal');
+      return;
+    }
     let active = true;
     apiFetch<DashboardSummary>('/dashboard/summary')
       .then((res) => {
@@ -22,7 +30,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [user, router]);
 
   return (
     <AppShell

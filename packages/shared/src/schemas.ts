@@ -10,6 +10,7 @@ import {
   CONTROL_NATURES,
   CONTROL_STATUSES,
   CONTROL_TYPES,
+  DATA_ACCESS_LEVELS,
   DATASET_TYPES,
   ENGAGEMENT_STATUSES,
   EXCEPTION_SEVERITIES,
@@ -21,6 +22,8 @@ import {
   ISSUE_STATUSES,
   PBC_STATUSES,
   POLICY_STATUSES,
+  REG_CHANGE_STATUSES,
+  REG_IMPACT_LEVELS,
   RISK_CATEGORIES,
   RISK_STATUSES,
   RISK_TREATMENTS,
@@ -30,6 +33,8 @@ import {
   SAMPLING_METHODS,
   TEST_CONCLUSIONS,
   TEST_TYPES,
+  VENDOR_STATUSES,
+  VENDOR_TIERS,
   WAIVER_STATUSES,
   WORKPAPER_STATUSES,
 } from './enums';
@@ -652,6 +657,97 @@ export const aiSuggestMappingsSchema = z
   })
   .strict();
 export type AiSuggestMappingsInput = z.infer<typeof aiSuggestMappingsSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Third-Party / Vendor Risk Management (Phase 4)                       */
+/* ------------------------------------------------------------------ */
+
+export const createVendorSchema = z
+  .object({
+    name: text(160),
+    category: text(80),
+    tier: z.enum(VENDOR_TIERS),
+    dataAccess: z.enum(DATA_ACCESS_LEVELS).default('INTERNAL'),
+    hasSoc2Report: z.boolean().default(false),
+    hasIso27001: z.boolean().default(false),
+    contractRenewalDate: isoDate,
+    ownerId: uuid.nullable().optional(),
+    notes: optionalText(3000),
+  })
+  .strict();
+export type CreateVendorInput = z.infer<typeof createVendorSchema>;
+
+export const updateVendorSchema = z
+  .object({
+    tier: z.enum(VENDOR_TIERS).optional(),
+    status: z.enum(VENDOR_STATUSES).optional(),
+    dataAccess: z.enum(DATA_ACCESS_LEVELS).optional(),
+    hasSoc2Report: z.boolean().optional(),
+    hasIso27001: z.boolean().optional(),
+    contractRenewalDate: isoDate,
+    ownerId: uuid.nullable().optional(),
+    notes: optionalText(3000),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'No changes supplied');
+export type UpdateVendorInput = z.infer<typeof updateVendorSchema>;
+
+export const createVendorAssessmentSchema = z
+  .object({
+    securityScore: scale,
+    privacyScore: scale,
+    resilienceScore: scale,
+    complianceScore: scale,
+    financialScore: scale,
+    summary: optionalText(3000),
+  })
+  .strict();
+export type CreateVendorAssessmentInput = z.infer<typeof createVendorAssessmentSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Regulatory Change Management (Phase 4)                               */
+/* ------------------------------------------------------------------ */
+
+export const createRegUpdateSchema = z
+  .object({
+    regulator: text(80),
+    jurisdiction: text(80),
+    title: text(200),
+    summary: text(4000),
+    impactLevel: z.enum(REG_IMPACT_LEVELS).default('HIGH'),
+    effectiveDate: isoDate,
+    frameworkId: uuid.nullable().optional(),
+    ownerId: uuid.nullable().optional(),
+  })
+  .strict();
+export type CreateRegUpdateInput = z.infer<typeof createRegUpdateSchema>;
+
+export const updateRegUpdateSchema = z
+  .object({
+    status: z.enum(REG_CHANGE_STATUSES).optional(),
+    impactLevel: z.enum(REG_IMPACT_LEVELS).optional(),
+    impactNotes: optionalText(3000),
+    frameworkId: uuid.nullable().optional(),
+    ownerId: uuid.nullable().optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'No changes supplied');
+export type UpdateRegUpdateInput = z.infer<typeof updateRegUpdateSchema>;
+
+/* ------------------------------------------------------------------ */
+/* External Auditor Guest Portal (Phase 4)                              */
+/* ------------------------------------------------------------------ */
+
+export const createAuditorGrantSchema = z
+  .object({
+    firmName: text(160),
+    auditorUserId: uuid,
+    periodLabel: text(40),
+    scopeNotes: optionalText(2000),
+    expiresAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format'),
+  })
+  .strict();
+export type CreateAuditorGrantInput = z.infer<typeof createAuditorGrantSchema>;
 
 // Re-export for convenience
 export { ATTESTATION_DECISIONS, WAIVER_STATUSES };

@@ -30,7 +30,6 @@ This document tracks the security controls implemented in the Phase 1 skeleton a
 - [x] **Tamper-evident audit trail** (`AuditService` + `audit-hash.ts`): SHA-256 hash chain with verification endpoint.
 
 ## 4. Tracked `TODO(security)` Backlog (Pre-Production)
-- [ ] PostgreSQL Row-Level Security (RLS) policies per tenant (`apps/api/prisma/schema.prisma`, ADR-0003).
 - [ ] Enforce TLS & client-certificate mTLS for DB connections in production (`infra/db/bootstrap.sql`).
 - [ ] Remove `CREATEDB` from `controlmatrix_migrator` in production (`infra/db/bootstrap.sql`).
 - [ ] Email verification on tenant signup & one-time invite links for admin-added users (`auth.service.ts`, `users.module.ts`).
@@ -40,6 +39,8 @@ This document tracks the security controls implemented in the Phase 1 skeleton a
 - [x] **Evidence Vault upload hardening** (`apps/api/src/evidence/file-validator.ts`, `evidence.service.ts`): allow-listed extensions (`PDF`, `PNG`, `JPEG`, `CSV`, `TXT`), server-side magic-byte inspection, 10 MB size cap, UUID filenames stored outside web root with strict `path.resolve` + trailing-sep boundary check, SHA-256 sealing & integrity check on download, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, CSRF protection.
 - [x] **Segregation of Duties (SoD)** (`tests.service.ts`, `engagements.service.ts`, `policies.module.ts`): preparers cannot approve their own control tests or audit workpapers; requesters cannot approve their own policy waivers; approved tests & workpapers are locked.
 - [x] **CCM & Attestation Integrity** (`ccm.service.ts`, `attestations.module.ts`): SHA-256 sealing of ingested data snapshots, CCM run lineage, and SOX 302 attestation responses; pure deterministic analytic evaluation with zero dynamic code eval.
+- [x] **PostgreSQL Row-Level Security (RLS)** (`0008_tenant_rls/migration.sql`, `PrismaService.withTenantRls`): defence-in-depth tenant isolation enabled across 24 tenant-owned tables.
+- [x] **External Auditor Isolation** (`portal.module.ts`): dedicated `EXTERNAL_AUDITOR` read-only role gated by non-expired, non-revoked `ExternalAuditorGrant`; revoking a grant immediately terminates all sessions for that user.
 - [x] **Responsible-AI Governance (ISO 42001)** (`ai.service.ts`): strictly tenant-isolated queries, `aiGenerated: true` labelling, source citations, human-in-the-loop approval before writes, and full interaction audit trail (`ai_interaction_logs` + `audit_events`).
 - [x] **CSV Formula Injection protection** (`apps/api/src/common/csv.ts`, `rcm.module.ts`): cells beginning with `=`, `+`, `-`, `@`, `\t`, `\r` are neutralized on export; RFC 4180 parser enforces row-count caps and strict Zod schema validation on import.
 - [ ] Malware scanning (antivirus API / sandboxed ClamAV), PDF CDR, and S3 Object Lock WORM in production (`file-validator.ts`, `evidence.service.ts`).

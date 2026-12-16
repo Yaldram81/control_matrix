@@ -93,6 +93,51 @@ const FRAMEWORKS = [
       ['ITGC-CO', 'Computer operations'],
     ],
   },
+  {
+    code: 'PCI-DSS-4.0',
+    name: 'Payment Card Industry Data Security Standard',
+    version: '4.0.1',
+    requirements: [
+      ['REQ-3', 'Protect stored account data with strong cryptography'],
+      ['REQ-7', 'Restrict access to system components and cardholder data by business need to know'],
+      ['REQ-8', 'Identify users and authenticate access (MFA everywhere)'],
+      ['REQ-10', 'Log and monitor all access to system components and cardholder data'],
+      ['REQ-11', 'Test security of systems and networks regularly'],
+    ],
+  },
+  {
+    code: 'GDPR',
+    name: 'EU General Data Protection Regulation',
+    version: '2016/679',
+    requirements: [
+      ['ART-25', 'Data protection by design and by default'],
+      ['ART-28', 'Processor / third-party vendor contractual safeguards'],
+      ['ART-30', 'Records of processing activities'],
+      ['ART-32', 'Security of processing (encryption, resilience, testing)'],
+      ['ART-33', 'Notification of personal data breach within 72 hours'],
+    ],
+  },
+  {
+    code: 'DORA',
+    name: 'EU Digital Operational Resilience Act',
+    version: '2022/2554',
+    requirements: [
+      ['CH-II', 'ICT risk management framework and governance'],
+      ['CH-III', 'ICT-related incident classification and reporting'],
+      ['CH-IV', 'Digital operational resilience testing'],
+      ['CH-V', 'Managing ICT third-party vendor concentration risk'],
+    ],
+  },
+  {
+    code: 'HIPAA',
+    name: 'HIPAA Security Rule Safeguards',
+    version: '45 CFR Part 164',
+    requirements: [
+      ['164.308', 'Administrative safeguards (risk analysis & workforce security)'],
+      ['164.310', 'Physical safeguards (facility & workstation security)'],
+      ['164.312', 'Technical safeguards (access control, audit controls, encryption)'],
+    ],
+  },
 ];
 
 async function main() {
