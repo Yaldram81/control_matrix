@@ -1,0 +1,232 @@
+import type {
+  ControlFrequency,
+  ControlNature,
+  ControlStatus,
+  ControlType,
+  Permission,
+  Rating,
+  RiskCategory,
+  RiskStatus,
+  RiskTreatment,
+  Role,
+} from '@controlmatrix/shared';
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  tenant: { id: string; name: string };
+  permissions: readonly Permission[];
+}
+
+export interface TenantUser {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  isActive: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+export interface RiskItem {
+  id: string;
+  refId: string;
+  title: string;
+  description: string | null;
+  category: RiskCategory;
+  ownerId: string | null;
+  owner?: { id: string; name: string } | null;
+  likelihood: number;
+  impact: number;
+  residualLikelihood: number | null;
+  residualImpact: number | null;
+  treatment: RiskTreatment;
+  status: RiskStatus;
+  inherentScore: number;
+  inherentRating: Rating;
+  residualScore: number | null;
+  residualRating: Rating | null;
+  _count?: { controls: number };
+}
+
+export interface ControlItem {
+  id: string;
+  refId: string;
+  title: string;
+  description: string | null;
+  objective: string | null;
+  type: ControlType;
+  nature: ControlNature;
+  frequency: ControlFrequency;
+  isKey: boolean;
+  ownerId: string | null;
+  owner?: { id: string; name: string } | null;
+  status: ControlStatus;
+  _count?: { risks: number; requirements: number };
+}
+
+export interface ControlDetail extends ControlItem {
+  risks: Array<{
+    id: string;
+    refId: string;
+    title: string;
+    inherentScore: number;
+    inherentRating: Rating;
+    residualScore: number | null;
+    residualRating: Rating | null;
+  }>;
+  requirements: Array<{
+    id: string;
+    code: string;
+    title: string;
+    framework: { code: string; name: string };
+  }>;
+}
+
+export interface FrameworkSummary {
+  id: string;
+  code: string;
+  name: string;
+  version: string;
+  requirementCount: number;
+  coveredCount: number;
+  coveragePct: number;
+}
+
+export interface FrameworkDetail {
+  id: string;
+  code: string;
+  name: string;
+  version: string;
+  requirements: Array<{
+    id: string;
+    code: string;
+    title: string;
+    controls: Array<{ id: string; refId: string; title: string; status: ControlStatus }>;
+  }>;
+}
+
+export interface DashboardSummary {
+  risks: {
+    total: number;
+    open: number;
+    withoutControls: number;
+    notAssessed: number;
+    byRating: Record<Rating, number>;
+    inherentHeatMap: number[][];
+    residualHeatMap: number[][];
+  };
+  controls: {
+    total: number;
+    active: number;
+    draft: number;
+    key: number;
+    automationPct: number;
+  };
+  frameworks: FrameworkSummary[];
+}
+
+export interface AuditEventItem {
+  id: string;
+  seq: number;
+  actorId: string | null;
+  actorName: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  data: Record<string, unknown>;
+  prevHash: string;
+  hash: string;
+  createdAt: string;
+}
+
+export interface Paginated<T> {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: T[];
+}
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly fieldErrors: Array<{ path: string; message: string }> = [],
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+/** Masks email PII for display in UI labels (e.g. a***e@example.com). */
+export function maskEmail(email: string): string {
+  const at = email.indexOf('@');
+  if (at <= 0) return '***';
+  const local = email.slice(0, at);
+  const domain = email.slice(at);
+  if (local.length <= 2) return `${local[0] ?? '*'}***${domain}`;
+  return `${local[0]}***${local[local.length - 1]}${domain}`;
+}
+
+function readCsrfCookie(): string | null {
+  if (typeof document === 'undefined') return null;
+  const cookies = document.cookie.split(';');
+  for (const name of ['__Host-cm_csrf', 'cm_csrf']) {
+    const prefix = `${name}=`;
+    const match = cookies.map((c) => c.trim()).find((c) => c.startsWith(prefix));
+    if (match) return decodeURIComponent(match.slice(prefix.length));
+  }
+  return null;
+}
+
+async function ensureCsrfToken(): Promise<string> {
+  const existing = readCsrfCookie();
+  if (existing) return existing;
+  const res = await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' });
+  if (!res.ok) throw new ApiError(res.status, 'Unable to initialize security token');
+  const body = (await res.json()) as { csrfToken?: string };
+  if (!body.csrfToken) throw new ApiError(500, 'Security token missing');
+  return body.csrfToken;
+}
+
+const MUTATING = new Set(['POST', 'PATCH', 'DELETE']);
+
+export async function apiFetch<T>(
+  path: string,
+  options: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown } = {},
+): Promise<T> {
+  const method = options.method ?? 'GET';
+  const headers: Record<string, string> = {};
+
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (MUTATING.has(method)) {
+    headers['X-CSRF-Token'] = await ensureCsrfToken();
+  }
+
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers,
+    credentials: 'same-origin',
+    cache: 'no-store',
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+
+  if (res.status === 204) return undefined as T;
+
+  const contentType = res.headers.get('content-type') ?? '';
+  const data = contentType.includes('application/json') ? await res.json().catch(() => null) : null;
+
+  if (!res.ok) {
+    const message =
+      (data && typeof data.message === 'string' ? data.message : null) ??
+      (res.status === 401 ? 'Please sign in to continue' : 'Request failed');
+    const fieldErrors = Array.isArray(data?.errors) ? data.errors : [];
+    throw new ApiError(res.status, message, fieldErrors);
+  }
+
+  return data as T;
+}

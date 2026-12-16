@@ -1,0 +1,272 @@
+// ControlMatrix core data model (Phase 1: controls & risk).
+// Every tenant-owned table carries tenant_id; services always scope queries by it.
+// TODO(security): add PostgreSQL row-level security as defence in depth (see docs/adr/0003).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  RISK_MANAGER
+  CONTROL_OWNER
+  AUDITOR
+  VIEWER
+}
+
+enum RiskCategory {
+  STRATEGIC
+  OPERATIONAL
+  FINANCIAL
+  COMPLIANCE
+  IT
+  FRAUD
+  THIRD_PARTY
+}
+
+enum RiskTreatment {
+  MITIGATE
+  ACCEPT
+  TRANSFER
+  AVOID
+}
+
+enum RiskStatus {
+  OPEN
+  MONITORING
+  CLOSED
+}
+
+enum ControlType {
+  PREVENTIVE
+  DETECTIVE
+  CORRECTIVE
+}
+
+enum ControlNature {
+  MANUAL
+  IT_DEPENDENT_MANUAL
+  AUTOMATED
+}
+
+enum ControlFrequency {
+  CONTINUOUS
+  DAILY
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  ANNUALLY
+  AD_HOC
+}
+
+enum ControlStatus {
+  DRAFT
+  ACTIVE
+  RETIRED
+}
+
+model Tenant {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(120)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  users     User[]
+  sessions  Session[]
+  risks     Risk[]
+  controls  Control[]
+  sequences TenantSequence[]
+  events    AuditEvent[]
+
+  @@map("tenants")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  email        String    @unique @db.VarChar(254)
+  name         String    @db.VarChar(120)
+  passwordHash String    @map("password_hash")
+  role         Role      @default(VIEWER)
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sessions      Session[]
+  ownedRisks    Risk[]    @relation("RiskOwner")
+  ownedControls Control[] @relation("ControlOwner")
+
+  @@index([tenantId])
+  @@map("users")
+}
+
+/// Server-side sessions. Only a SHA-256 hash of the opaque token is stored.
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  tokenHash  String   @unique @map("token_hash") @db.Char(64)
+  userId     String   @map("user_id") @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+  expiresAt  DateTime @map("expires_at")
+  ipAddress  String?  @map("ip_address") @db.VarChar(64)
+  userAgent  String?  @map("user_agent") @db.VarChar(512)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// Per-tenant counters for human-readable reference IDs (R-0001, C-0001).
+model TenantSequence {
+  tenantId String @map("tenant_id") @db.Uuid
+  name     String @db.VarChar(32)
+  value    Int    @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, name])
+  @@map("tenant_sequences")
+}
+
+model Risk {
+  id                 String        @id @default(uuid()) @db.Uuid
+  tenantId           String        @map("tenant_id") @db.Uuid
+  refId              String        @map("ref_id") @db.VarChar(16)
+  title              String        @db.VarChar(200)
+  description        String?
+  category           RiskCategory
+  ownerId            String?       @map("owner_id") @db.Uuid
+  likelihood         Int           @db.SmallInt
+  impact             Int           @db.SmallInt
+  residualLikelihood Int?          @map("residual_likelihood") @db.SmallInt
+  residualImpact     Int?          @map("residual_impact") @db.SmallInt
+  treatment          RiskTreatment @default(MITIGATE)
+  status             RiskStatus    @default(OPEN)
+  createdById        String        @map("created_by_id") @db.Uuid
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+  archivedAt         DateTime?     @map("archived_at")
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner    User?         @relation("RiskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  controls RiskControl[]
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, archivedAt])
+  @@map("risks")
+}
+
+model Control {
+  id          String           @id @default(uuid()) @db.Uuid
+  tenantId    String           @map("tenant_id") @db.Uuid
+  refId       String           @map("ref_id") @db.VarChar(16)
+  title       String           @db.VarChar(200)
+  description String?
+  objective   String?
+  type        ControlType
+  nature      ControlNature
+  frequency   ControlFrequency
+  isKey       Boolean          @default(false) @map("is_key")
+  ownerId     String?          @map("owner_id") @db.Uuid
+  status      ControlStatus    @default(DRAFT)
+  createdById String           @map("created_by_id") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner        User?                @relation("ControlOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  risks        RiskControl[]
+  requirements ControlRequirement[]
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, status])
+  @@map("controls")
+}
+
+/// Risk-Control Matrix link (many-to-many).
+model RiskControl {
+  riskId    String   @map("risk_id") @db.Uuid
+  controlId String   @map("control_id") @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  risk    Risk    @relation(fields: [riskId], references: [id], onDelete: Cascade)
+  control Control @relation(fields: [controlId], references: [id], onDelete: Cascade)
+
+  @@id([riskId, controlId])
+  @@index([tenantId])
+  @@index([controlId])
+  @@map("risk_controls")
+}
+
+/// Global framework catalogue (ISO 27001, SOC 2, COSO, ...), shared by all tenants.
+model Framework {
+  id      String @id @default(uuid()) @db.Uuid
+  code    String @unique @db.VarChar(32)
+  name    String @db.VarChar(200)
+  version String @db.VarChar(32)
+
+  requirements Requirement[]
+
+  @@map("frameworks")
+}
+
+model Requirement {
+  id          String @id @default(uuid()) @db.Uuid
+  frameworkId String @map("framework_id") @db.Uuid
+  code        String @db.VarChar(32)
+  title       String @db.VarChar(300)
+
+  framework Framework            @relation(fields: [frameworkId], references: [id], onDelete: Cascade)
+  controls  ControlRequirement[]
+
+  @@unique([frameworkId, code])
+  @@map("requirements")
+}
+
+/// Common Control Framework mapping: one control satisfies many requirements.
+model ControlRequirement {
+  controlId     String   @map("control_id") @db.Uuid
+  requirementId String   @map("requirement_id") @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  control     Control     @relation(fields: [controlId], references: [id], onDelete: Cascade)
+  requirement Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+
+  @@id([controlId, requirementId])
+  @@index([tenantId])
+  @@map("control_requirements")
+}
+
+/// Append-only, hash-chained audit trail (per tenant). The runtime DB role
+/// has UPDATE/DELETE revoked on this table (see migration 0002).
+model AuditEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  seq        Int
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String   @db.VarChar(64)
+  entityType String   @map("entity_type") @db.VarChar(64)
+  entityId   String?  @map("entity_id") @db.VarChar(64)
+  data       Json
+  prevHash   String   @map("prev_hash") @db.Char(64)
+  hash       String   @db.Char(64)
+  createdAt  DateTime @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, seq])
+  @@index([tenantId, entityType, entityId])
+  @@map("audit_events")
+}

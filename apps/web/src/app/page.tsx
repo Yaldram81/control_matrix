@@ -1,0 +1,116 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { AppShell } from '@/components/AppShell';
+import { HeatMap } from '@/components/HeatMap';
+import { ApiError, apiFetch, type DashboardSummary } from '@/lib/api';
+
+export default function DashboardPage() {
+  const [data, setData] = useState<DashboardSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<DashboardSummary>('/dashboard/summary')
+      .then((res) => {
+        if (active) setData(res);
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof ApiError ? err.message : 'Failed to load dashboard');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <AppShell
+      title="GRC Overview"
+      actions={
+        <>
+          <Link href="/risks" className="btn">
+            Manage Risks
+          </Link>
+          <Link href="/controls" className="btn btn-primary">
+            Manage Controls
+          </Link>
+        </>
+      }
+    >
+      {error ? <div className="alert alert-error">{error}</div> : null}
+      {!data && !error ? <div className="card">Loading metrics…</div> : null}
+
+      {data ? (
+        <>
+          <div className="kpi-grid">
+            <div className="card">
+              <div className="kpi-label">Total Risks</div>
+              <div className="kpi-value">{data.risks.total}</div>
+              <div className="kpi-sub">
+                {data.risks.open} open · {data.risks.withoutControls} unmitigated
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="kpi-label">Critical / High</div>
+              <div className="kpi-value">
+                {data.risks.byRating.CRITICAL + data.risks.byRating.HIGH}
+              </div>
+              <div className="kpi-sub">
+                {data.risks.byRating.CRITICAL} critical · {data.risks.byRating.HIGH} high
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="kpi-label">Active Controls</div>
+              <div className="kpi-value">{data.controls.active}</div>
+              <div className="kpi-sub">
+                {data.controls.key} key · {data.controls.draft} draft
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="kpi-label">Control Automation</div>
+              <div className="kpi-value">{data.controls.automationPct}%</div>
+              <div className="kpi-sub">Automated of active controls</div>
+            </div>
+          </div>
+
+          <div className="two-col">
+            <HeatMap title="Inherent Risk Heat Map" matrix={data.risks.inherentHeatMap} />
+            <HeatMap title="Residual Risk Heat Map" matrix={data.risks.residualHeatMap} />
+          </div>
+
+          <div className="card">
+            <div className="row-between">
+              <h2 className="card-title">Framework Coverage (Active Controls)</h2>
+              <Link href="/frameworks" className="muted">
+                View all requirements
+              </Link>
+            </div>
+            {data.frameworks.length === 0 ? (
+              <p className="muted">No frameworks seeded yet. Run `pnpm db:seed` to load standard frameworks.</p>
+            ) : (
+              <div className="stack">
+                {data.frameworks.map((fw) => (
+                  <div key={fw.id}>
+                    <div className="row-between">
+                      <div>
+                        <strong>{fw.code}</strong> <span className="muted">— {fw.name}</span>
+                      </div>
+                      <span className="mono">
+                        {fw.coveredCount}/{fw.requirementCount} ({fw.coveragePct}%)
+                      </span>
+                    </div>
+                    <progress className="progress-bar" value={fw.coveragePct} max={100} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      ) : null}
+    </AppShell>
+  );
+}

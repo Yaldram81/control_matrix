@@ -1,0 +1,25 @@
+{
+  "name": "@controlmatrix/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ControlMatrix web app (Next.js, BFF proxy to the API)",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 3000",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 3000",
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"web: no unit tests yet\""
+  },
+  "dependencies": {
+    "@controlmatrix/shared": "workspace:*",
+    "next": "^15.5.9",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "^5.8.0"
+  }
+}
