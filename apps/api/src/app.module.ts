@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AiModule } from './ai/ai.module';
 import { AttestationsModule } from './attestations/attestations.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
@@ -11,11 +12,13 @@ import { CsrfGuard } from './common/csrf.guard';
 import { PermissionsGuard } from './common/permissions.guard';
 import { ControlsModule } from './controls/controls.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { EngagementsModule } from './engagements/engagements.module';
 import { EvidenceModule } from './evidence/evidence.module';
 import { FrameworksModule } from './frameworks/frameworks.module';
 import { HealthModule } from './health/health.module';
 import { IssuesModule } from './issues/issues.module';
 import { OrgModule } from './org/org.module';
+import { PoliciesModule } from './policies/policies.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RcmModule } from './rcm/rcm.module';
 import { RisksModule } from './risks/risks.module';
@@ -40,6 +43,9 @@ import { UsersModule } from './users/users.module';
     EvidenceModule,
     CcmModule,
     AttestationsModule,
+    EngagementsModule,
+    PoliciesModule,
+    AiModule,
     FrameworksModule,
     DashboardModule,
     HealthModule,

@@ -222,6 +222,50 @@ enum AttestationDecision {
   DECLINED
 }
 
+enum EngagementStatus {
+  PLANNED
+  FIELDWORK
+  REPORTING
+  COMPLETED
+  CANCELLED
+}
+
+enum WorkpaperStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+}
+
+enum FindingSeverity {
+  OBSERVATION
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum FindingStatus {
+  DRAFT
+  OPEN
+  REMEDIATED
+  CLOSED
+}
+
+enum PolicyStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  PUBLISHED
+  RETIRED
+}
+
+enum WaiverStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
 model Tenant {
   id        String   @id @default(uuid()) @db.Uuid
   name      String   @db.VarChar(120)
@@ -244,6 +288,10 @@ model Tenant {
   monitorExceptions    MonitorException[]
   kris                 Kri[]
   attestationCampaigns AttestationCampaign[]
+  engagements          AuditEngagement[]
+  policies             Policy[]
+  policyExceptions     PolicyException[]
+  aiLogs               AiInteractionLog[]
   sequences            TenantSequence[]
   events               AuditEvent[]
 
@@ -276,6 +324,12 @@ model User {
   assignedExceptions MonitorException[] @relation("ExceptionAssignee")
   ownedKris          Kri[]              @relation("KriOwner")
   attestationItems   AttestationItem[]  @relation("AttestationRecipient")
+  leadEngagements    AuditEngagement[]  @relation("EngagementLead")
+  preparedWorkpapers Workpaper[]        @relation("WorkpaperPreparer")
+  reviewedWorkpapers Workpaper[]        @relation("WorkpaperReviewer")
+  ownedPolicies      Policy[]           @relation("PolicyOwner")
+  requestedWaivers   PolicyException[]  @relation("WaiverRequester")
+  decidedWaivers     PolicyException[]  @relation("WaiverApprover")
 
   @@index([tenantId])
   @@map("users")
@@ -372,6 +426,8 @@ model Control {
   evidences        Evidence[]
   evidenceRequests EvidenceRequest[]
   monitorRules     MonitorRule[]
+  workpapers       Workpaper[]
+  policies         PolicyControl[]
 
   @@unique([tenantId, refId])
   @@index([tenantId, status])
@@ -539,6 +595,7 @@ model Issue {
   actionPlans ActionPlan[]
   evidences   Evidence[]
   exceptions  MonitorException[]
+  findings    AuditFinding[]
 
   @@unique([tenantId, refId])
   @@index([tenantId, status])
@@ -660,8 +717,9 @@ model BusinessProcess {
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   entity   OrgEntity @relation(fields: [entityId], references: [id], onDelete: Cascade)
   owner    User?     @relation("ProcessOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  risks    Risk[]
-  controls Control[]
+  risks       Risk[]
+  controls    Control[]
+  engagements AuditEngagement[]
 
   @@unique([tenantId, code])
   @@index([tenantId, entityId])
@@ -878,4 +936,180 @@ model AttestationItem {
   @@unique([campaignId, recipientId])
   @@index([tenantId, recipientId])
   @@map("attestation_items")
+}
+
+/// Phase 3: Internal Audit Engagement (risk-based annual audit plan & execution).
+model AuditEngagement {
+  id               String           @id @default(uuid()) @db.Uuid
+  tenantId         String           @map("tenant_id") @db.Uuid
+  refId            String           @map("ref_id") @db.VarChar(16)
+  title            String           @db.VarChar(200)
+  auditYear        Int              @default(2026) @map("audit_year")
+  scope            String?
+  riskRating       String           @default("HIGH") @map("risk_rating") @db.VarChar(16)
+  status           EngagementStatus @default(PLANNED)
+  processId        String?          @map("process_id") @db.Uuid
+  leadAuditorId    String?          @map("lead_auditor_id") @db.Uuid
+  budgetHours      Int              @default(80) @map("budget_hours")
+  actualHours      Float            @default(0) @map("actual_hours")
+  startDate        DateTime?        @map("start_date") @db.Date
+  endDate          DateTime?        @map("end_date") @db.Date
+  executiveSummary String?          @map("executive_summary")
+  createdById      String           @map("created_by_id") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  process     BusinessProcess? @relation(fields: [processId], references: [id], onDelete: SetNull)
+  leadAuditor User?            @relation("EngagementLead", fields: [leadAuditorId], references: [id], onDelete: SetNull)
+  workpapers  Workpaper[]
+  findings    AuditFinding[]
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, status])
+  @@map("audit_engagements")
+}
+
+/// Electronic audit workpaper with SoD reviewer sign-off and lock.
+model Workpaper {
+  id           String          @id @default(uuid()) @db.Uuid
+  tenantId     String          @map("tenant_id") @db.Uuid
+  refId        String          @map("ref_id") @db.VarChar(16)
+  engagementId String          @map("engagement_id") @db.Uuid
+  controlId    String?         @map("control_id") @db.Uuid
+  title        String          @db.VarChar(200)
+  procedures   String?
+  observations String?
+  conclusion   String?
+  hoursSpent   Float           @default(0) @map("hours_spent")
+  status       WorkpaperStatus @default(DRAFT)
+  preparerId   String          @map("preparer_id") @db.Uuid
+  reviewerId   String?         @map("reviewer_id") @db.Uuid
+  signedOffAt  DateTime?       @map("signed_off_at")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  engagement AuditEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  control    Control?        @relation(fields: [controlId], references: [id], onDelete: SetNull)
+  preparer   User            @relation("WorkpaperPreparer", fields: [preparerId], references: [id], onDelete: Restrict)
+  reviewer   User?           @relation("WorkpaperReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, engagementId])
+  @@map("workpapers")
+}
+
+/// Audit finding (Criteria / Condition / Cause / Effect / Recommendation).
+model AuditFinding {
+  id                 String          @id @default(uuid()) @db.Uuid
+  tenantId           String          @map("tenant_id") @db.Uuid
+  refId              String          @map("ref_id") @db.VarChar(16)
+  engagementId       String          @map("engagement_id") @db.Uuid
+  title              String          @db.VarChar(200)
+  severity           FindingSeverity
+  status             FindingStatus   @default(OPEN)
+  criteria           String?
+  condition          String?
+  cause              String?
+  effect             String?
+  recommendation     String?
+  managementResponse String?         @map("management_response")
+  linkedIssueId      String?         @map("linked_issue_id") @db.Uuid
+  createdById        String          @map("created_by_id") @db.Uuid
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+
+  engagement  AuditEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  linkedIssue Issue?          @relation(fields: [linkedIssueId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, engagementId])
+  @@map("audit_findings")
+}
+
+/// Policy lifecycle management with version tracking and control mappings.
+model Policy {
+  id            String       @id @default(uuid()) @db.Uuid
+  tenantId      String       @map("tenant_id") @db.Uuid
+  refId         String       @map("ref_id") @db.VarChar(16)
+  title         String       @db.VarChar(200)
+  category      String       @db.VarChar(80)
+  summary       String?
+  content       String
+  version       Int          @default(1)
+  status        PolicyStatus @default(DRAFT)
+  ownerId       String?      @map("owner_id") @db.Uuid
+  effectiveDate DateTime?    @map("effective_date") @db.Date
+  reviewDate    DateTime?    @map("review_date") @db.Date
+  approvedAt    DateTime?    @map("approved_at")
+  createdById   String       @map("created_by_id") @db.Uuid
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner    User?             @relation("PolicyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  controls PolicyControl[]
+  waivers  PolicyException[]
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, status])
+  @@map("policies")
+}
+
+model PolicyControl {
+  policyId  String @map("policy_id") @db.Uuid
+  controlId String @map("control_id") @db.Uuid
+  tenantId  String @map("tenant_id") @db.Uuid
+
+  policy  Policy  @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  control Control @relation(fields: [controlId], references: [id], onDelete: Cascade)
+
+  @@id([policyId, controlId])
+  @@index([tenantId])
+  @@map("policy_controls")
+}
+
+/// Policy exception / waiver request with compensating controls, expiry and SoD approval.
+model PolicyException {
+  id                   String       @id @default(uuid()) @db.Uuid
+  tenantId             String       @map("tenant_id") @db.Uuid
+  refId                String       @map("ref_id") @db.VarChar(16)
+  policyId             String       @map("policy_id") @db.Uuid
+  title                String       @db.VarChar(200)
+  justification        String
+  compensatingControls String       @map("compensating_controls")
+  status               WaiverStatus @default(PENDING)
+  requesterId          String       @map("requester_id") @db.Uuid
+  approverId           String?      @map("approver_id") @db.Uuid
+  decisionNotes        String?      @map("decision_notes")
+  expiresAt            DateTime     @map("expires_at") @db.Date
+  decidedAt            DateTime?    @map("decided_at")
+  createdAt            DateTime     @default(now()) @map("created_at")
+  updatedAt            DateTime     @updatedAt @map("updated_at")
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  policy    Policy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  requester User   @relation("WaiverRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  approver  User?  @relation("WaiverApprover", fields: [approverId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, refId])
+  @@index([tenantId, status])
+  @@map("policy_exceptions")
+}
+
+/// Responsible-AI interaction audit log (ISO 42001 governance).
+model AiInteractionLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  actorId   String   @map("actor_id") @db.Uuid
+  feature   String   @db.VarChar(48)
+  prompt    String
+  response  Json
+  citations Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@map("ai_interaction_logs")
 }

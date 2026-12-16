@@ -23,8 +23,11 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/tests', label: 'Control Testing', permission: 'test:read' },
   { href: '/issues', label: 'Issues & Remediation', permission: 'issue:read' },
   { href: '/attestations', label: 'Attestations (302)', permission: 'attestation:read' },
+  { href: '/engagements', label: 'Internal Audit', permission: 'engagement:read' },
+  { href: '/policies', label: 'Policies & Waivers', permission: 'policy:read' },
   { href: '/evidence', label: 'Evidence Vault & PBC', permission: 'evidence:read' },
   { href: '/frameworks', label: 'Frameworks', permission: 'framework:read' },
+  { href: '/ai', label: 'GRC AI Assistant', permission: 'ai:use' },
   { href: '/audit', label: 'Audit Trail', permission: 'audit:read' },
   { href: '/users', label: 'Users & Roles', permission: 'user:read' },
 ];

@@ -10,14 +10,18 @@ import type {
   ControlStatus,
   ControlType,
   DatasetType,
+  EngagementStatus,
   ExceptionSeverity,
   ExceptionStatus,
+  FindingSeverity,
+  FindingStatus,
   IssueSeverity,
   IssueSource,
   IssueStatus,
   KriStatus,
   PbcStatus,
   Permission,
+  PolicyStatus,
   Rating,
   RiskCategory,
   RiskStatus,
@@ -30,6 +34,8 @@ import type {
   TestConclusion,
   TestStatus,
   TestType,
+  WaiverStatus,
+  WorkpaperStatus,
 } from '@controlmatrix/shared';
 
 export interface UserProfile {
@@ -305,6 +311,100 @@ export interface AttestationCampaignItem {
   items: AttestationItemRow[];
   stats: { total: number; completed: number; pending: number; exceptions: number; completionPct: number };
   myItem: AttestationItemRow | null;
+}
+
+export interface EngagementItem {
+  id: string;
+  refId: string;
+  title: string;
+  auditYear: number;
+  scope: string | null;
+  riskRating: string;
+  status: EngagementStatus;
+  budgetHours: number;
+  actualHours: number;
+  process: { id: string; code: string; name: string } | null;
+  leadAuditor: { id: string; name: string } | null;
+  _count?: { workpapers: number; findings: number };
+}
+
+export interface WorkpaperItem {
+  id: string;
+  refId: string;
+  title: string;
+  procedures: string | null;
+  observations: string | null;
+  conclusion: string | null;
+  hoursSpent: number;
+  status: WorkpaperStatus;
+  preparerId: string;
+  preparer: { id: string; name: string };
+  reviewer: { id: string; name: string } | null;
+  control: { id: string; refId: string; title: string } | null;
+}
+
+export interface AuditFindingItem {
+  id: string;
+  refId: string;
+  title: string;
+  severity: FindingSeverity;
+  status: FindingStatus;
+  condition: string | null;
+  cause: string | null;
+  recommendation: string | null;
+  managementResponse: string | null;
+  linkedIssue: { id: string; refId: string; status: IssueStatus } | null;
+}
+
+export interface EngagementDetail extends EngagementItem {
+  workpapers: WorkpaperItem[];
+  findings: AuditFindingItem[];
+}
+
+export interface PolicyItem {
+  id: string;
+  refId: string;
+  title: string;
+  category: string;
+  summary: string | null;
+  content: string;
+  version: number;
+  status: PolicyStatus;
+  effectiveDate: string | null;
+  reviewDate: string | null;
+  owner: { id: string; name: string } | null;
+  controls: Array<{ id: string; refId: string; title: string }>;
+  _count?: { waivers: number };
+}
+
+export interface WaiverItem {
+  id: string;
+  refId: string;
+  title: string;
+  justification: string;
+  compensatingControls: string;
+  status: WaiverStatus;
+  requesterId: string;
+  expiresAt: string;
+  decisionNotes: string | null;
+  policy: { id: string; refId: string; title: string };
+  requester: { id: string; name: string };
+  approver: { id: string; name: string } | null;
+}
+
+export interface AiCitation {
+  refId: string;
+  entityType: string;
+  label: string;
+}
+
+export interface AiMappingSuggestion {
+  requirementId: string;
+  frameworkCode: string;
+  requirementCode: string;
+  requirementTitle: string;
+  confidencePct: number;
+  matchedConcepts: string[];
 }
 
 export interface TestSampleItem {

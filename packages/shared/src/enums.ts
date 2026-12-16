@@ -152,6 +152,26 @@ export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
 export const ATTESTATION_DECISIONS = ['PENDING', 'ATTESTED', 'ATTESTED_WITH_EXCEPTIONS', 'DECLINED'] as const;
 export type AttestationDecision = (typeof ATTESTATION_DECISIONS)[number];
 
+/* Internal Audit Management (Phase 3) */
+export const ENGAGEMENT_STATUSES = ['PLANNED', 'FIELDWORK', 'REPORTING', 'COMPLETED', 'CANCELLED'] as const;
+export type EngagementStatus = (typeof ENGAGEMENT_STATUSES)[number];
+
+export const WORKPAPER_STATUSES = ['DRAFT', 'IN_REVIEW', 'APPROVED'] as const;
+export type WorkpaperStatus = (typeof WORKPAPER_STATUSES)[number];
+
+export const FINDING_SEVERITIES = ['OBSERVATION', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
+export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
+
+export const FINDING_STATUSES = ['DRAFT', 'OPEN', 'REMEDIATED', 'CLOSED'] as const;
+export type FindingStatus = (typeof FINDING_STATUSES)[number];
+
+/* Policy Management & Waivers (Phase 3) */
+export const POLICY_STATUSES = ['DRAFT', 'IN_REVIEW', 'APPROVED', 'PUBLISHED', 'RETIRED'] as const;
+export type PolicyStatus = (typeof POLICY_STATUSES)[number];
+
+export const WAIVER_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'] as const;
+export type WaiverStatus = (typeof WAIVER_STATUSES)[number];
+
 /** Human-friendly labels for enum values (e.g. IT_DEPENDENT_MANUAL -> "It dependent manual"). */
 export function humanize(value: string): string {
   const lower = value.toLowerCase().replace(/_/g, ' ');

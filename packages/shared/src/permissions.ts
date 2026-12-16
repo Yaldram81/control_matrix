@@ -23,6 +23,11 @@ export const PERMISSIONS = [
   'ccm:write',
   'attestation:read',
   'attestation:manage',
+  'engagement:read',
+  'engagement:write',
+  'policy:read',
+  'policy:write',
+  'ai:use',
   'audit:read',
   'user:read',
   'user:manage',
@@ -39,6 +44,9 @@ const READ_ALL: Permission[] = [
   'evidence:read',
   'ccm:read',
   'attestation:read',
+  'engagement:read',
+  'policy:read',
+  'ai:use',
 ];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
@@ -54,10 +62,21 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'evidence:write',
     'ccm:write',
     'attestation:manage',
+    'policy:write',
     'user:read',
   ],
   CONTROL_OWNER: [...READ_ALL, 'issue:write', 'evidence:write', 'user:read'],
-  AUDITOR: [...READ_ALL, 'test:write', 'test:review', 'issue:write', 'evidence:write', 'ccm:write', 'audit:read', 'user:read'],
+  AUDITOR: [
+    ...READ_ALL,
+    'test:write',
+    'test:review',
+    'issue:write',
+    'evidence:write',
+    'ccm:write',
+    'engagement:write',
+    'audit:read',
+    'user:read',
+  ],
   VIEWER: [...READ_ALL],
 };
 

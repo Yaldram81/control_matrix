@@ -11,12 +11,16 @@ import {
   CONTROL_STATUSES,
   CONTROL_TYPES,
   DATASET_TYPES,
+  ENGAGEMENT_STATUSES,
   EXCEPTION_SEVERITIES,
   EXCEPTION_STATUSES,
+  FINDING_SEVERITIES,
+  FINDING_STATUSES,
   ISSUE_SEVERITIES,
   ISSUE_SOURCES,
   ISSUE_STATUSES,
   PBC_STATUSES,
+  POLICY_STATUSES,
   RISK_CATEGORIES,
   RISK_STATUSES,
   RISK_TREATMENTS,
@@ -26,6 +30,8 @@ import {
   SAMPLING_METHODS,
   TEST_CONCLUSIONS,
   TEST_TYPES,
+  WAIVER_STATUSES,
+  WORKPAPER_STATUSES,
 } from './enums';
 import { SCALE_MAX, SCALE_MIN } from './scoring';
 
@@ -488,8 +494,167 @@ export const updateCampaignStatusSchema = z
   .strict();
 export type UpdateCampaignStatusInput = z.infer<typeof updateCampaignStatusSchema>;
 
+/* ------------------------------------------------------------------ */
+/* Internal Audit Management (Phase 3)                                  */
+/* ------------------------------------------------------------------ */
+
+export const createEngagementSchema = z
+  .object({
+    title: text(200),
+    auditYear: z.number().int().min(2020).max(2100).default(2026),
+    scope: optionalText(5000),
+    riskRating: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const).default('HIGH'),
+    processId: uuid.nullable().optional(),
+    leadAuditorId: uuid.nullable().optional(),
+    budgetHours: z.number().int().min(1).max(10_000).default(80),
+    startDate: isoDate,
+    endDate: isoDate,
+  })
+  .strict();
+export type CreateEngagementInput = z.infer<typeof createEngagementSchema>;
+
+export const updateEngagementSchema = z
+  .object({
+    status: z.enum(ENGAGEMENT_STATUSES).optional(),
+    scope: optionalText(5000),
+    executiveSummary: optionalText(5000),
+    leadAuditorId: uuid.nullable().optional(),
+    budgetHours: z.number().int().min(1).max(10_000).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'No changes supplied');
+export type UpdateEngagementInput = z.infer<typeof updateEngagementSchema>;
+
+export const createWorkpaperSchema = z
+  .object({
+    title: text(200),
+    controlId: uuid.nullable().optional(),
+    procedures: optionalText(5000),
+    observations: optionalText(5000),
+    conclusion: optionalText(2000),
+    hoursSpent: z.number().min(0).max(1000).default(0),
+  })
+  .strict();
+export type CreateWorkpaperInput = z.infer<typeof createWorkpaperSchema>;
+
+export const updateWorkpaperSchema = z
+  .object({
+    procedures: optionalText(5000),
+    observations: optionalText(5000),
+    conclusion: optionalText(2000),
+    hoursSpent: z.number().min(0).max(1000).optional(),
+    status: z.enum(WORKPAPER_STATUSES).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'No changes supplied');
+export type UpdateWorkpaperInput = z.infer<typeof updateWorkpaperSchema>;
+
+export const createFindingSchema = z
+  .object({
+    title: text(200),
+    severity: z.enum(FINDING_SEVERITIES),
+    criteria: optionalText(3000),
+    condition: optionalText(3000),
+    cause: optionalText(3000),
+    effect: optionalText(3000),
+    recommendation: optionalText(3000),
+    managementResponse: optionalText(3000),
+  })
+  .strict();
+export type CreateFindingInput = z.infer<typeof createFindingSchema>;
+
+export const updateFindingSchema = z
+  .object({
+    status: z.enum(FINDING_STATUSES).optional(),
+    managementResponse: optionalText(3000),
+    severity: z.enum(FINDING_SEVERITIES).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'No changes supplied');
+export type UpdateFindingInput = z.infer<typeof updateFindingSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Policy Management & Waivers (Phase 3)                                */
+/* ------------------------------------------------------------------ */
+
+export const createPolicySchema = z
+  .object({
+    title: text(200),
+    category: text(80),
+    summary: optionalText(2000),
+    content: text(20_000),
+    ownerId: uuid.nullable().optional(),
+    effectiveDate: isoDate,
+    reviewDate: isoDate,
+    controlIds: z.array(uuid).max(100).default([]),
+  })
+  .strict();
+export type CreatePolicyInput = z.infer<typeof createPolicySchema>;
+
+export const updatePolicySchema = z
+  .object({
+    title: text(200).optional(),
+    category: text(80).optional(),
+    summary: optionalText(2000),
+    content: text(20_000).optional(),
+    status: z.enum(POLICY_STATUSES).optional(),
+    ownerId: uuid.nullable().optional(),
+    effectiveDate: isoDate,
+    reviewDate: isoDate,
+    controlIds: z.array(uuid).max(100).optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'No changes supplied');
+export type UpdatePolicyInput = z.infer<typeof updatePolicySchema>;
+
+export const createWaiverSchema = z
+  .object({
+    policyId: uuid,
+    title: text(200),
+    justification: text(3000),
+    compensatingControls: text(3000),
+    expiresAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format'),
+  })
+  .strict();
+export type CreateWaiverInput = z.infer<typeof createWaiverSchema>;
+
+export const decideWaiverSchema = z
+  .object({
+    status: z.enum(['APPROVED', 'REJECTED'] as const),
+    decisionNotes: optionalText(2000),
+  })
+  .strict();
+export type DecideWaiverInput = z.infer<typeof decideWaiverSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Responsible-AI Assistant (Phase 3)                                   */
+/* ------------------------------------------------------------------ */
+
+export const aiQuerySchema = z
+  .object({
+    prompt: text(1000),
+  })
+  .strict();
+export type AiQueryInput = z.infer<typeof aiQuerySchema>;
+
+export const aiDraftControlSchema = z
+  .object({
+    riskId: uuid.optional(),
+    narrative: optionalText(3000),
+  })
+  .strict()
+  .refine((v) => Boolean(v.riskId || v.narrative), 'Provide either riskId or narrative');
+export type AiDraftControlInput = z.infer<typeof aiDraftControlSchema>;
+
+export const aiSuggestMappingsSchema = z
+  .object({
+    controlId: uuid,
+  })
+  .strict();
+export type AiSuggestMappingsInput = z.infer<typeof aiSuggestMappingsSchema>;
+
 // Re-export for convenience
-export { ATTESTATION_DECISIONS };
+export { ATTESTATION_DECISIONS, WAIVER_STATUSES };
 
 /* ------------------------------------------------------------------ */
 /* Query params                                                         */

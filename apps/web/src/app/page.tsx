@@ -29,6 +29,9 @@ export default function DashboardPage() {
       title="GRC Overview"
       actions={
         <>
+          <a href="/api/engagements/board-pack" className="btn">
+            Board Pack (.md)
+          </a>
           <a href="/api/rcm/export?scope=rcm" className="btn">
             Export RCM (CSV)
           </a>

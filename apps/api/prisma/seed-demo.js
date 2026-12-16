@@ -158,6 +158,116 @@ async function seedPhase2IfMissing(tenantId, adminId, users, risks, controls) {
   return true;
 }
 
+async function seedPhase3IfMissing(tenantId, adminId, users, controls) {
+  const existingEngs = await prisma.auditEngagement.count({ where: { tenantId } });
+  if (existingEngs > 0) return false;
+
+  const auditor = users.find((u) => u.role === 'AUDITOR') || users[0];
+  const owner = users.find((u) => u.role === 'CONTROL_OWNER') || users[0];
+  const proc = await prisma.businessProcess.findFirst({ where: { tenantId, code: 'ITGC-ACC' } });
+  const cByRef = new Map(controls.map((c) => [c.refId, c]));
+
+  const eng = await prisma.auditEngagement.create({
+    data: {
+      tenantId,
+      refId: 'AUD-0001',
+      title: 'FY26 IT General Controls & Logical Access Audit',
+      auditYear: 2026,
+      scope: 'Assess design and operating effectiveness of IAM provisioning, privileged access reviews, and cloud backup security.',
+      riskRating: 'HIGH',
+      status: 'FIELDWORK',
+      processId: proc ? proc.id : null,
+      leadAuditorId: auditor.id,
+      budgetHours: 120,
+      actualHours: 24,
+      createdById: adminId,
+      workpapers: {
+        create: [
+          {
+            tenantId,
+            refId: 'WP-0001',
+            controlId: (cByRef.get('C-0004') || controls[0]).id,
+            title: 'Privileged User Access Recertification Walkthrough',
+            procedures: 'Inspected Q3/Q4 quarterly access review packets and reconciled against HR termination feeds.',
+            observations: '1 contractor account exceeded the 24-hour revocation SLA.',
+            conclusion: 'Control operating with minor exception; escalated to Issue I-0001.',
+            hoursSpent: 24,
+            status: 'IN_REVIEW',
+            preparerId: auditor.id,
+          },
+        ],
+      },
+      findings: {
+        create: [
+          {
+            tenantId,
+            refId: 'F-0001',
+            title: 'Manual contractor offboarding lacks automated IdP revocation',
+            severity: 'HIGH',
+            status: 'OPEN',
+            criteria: 'Corporate Access Policy POL-0001 requires revocation within 24 hours of termination.',
+            condition: 'Sampled contractor account remained active 6 days post-termination.',
+            cause: 'Contractors are tracked outside the primary Workday SCIM feed.',
+            recommendation: 'Extend automated Workday-to-Entra SCIM lifecycle sync to all contingent workers.',
+            createdById: auditor.id,
+          },
+        ],
+      },
+    },
+  });
+
+  const pol = await prisma.policy.create({
+    data: {
+      tenantId,
+      refId: 'POL-0001',
+      title: 'Information Security & Logical Access Policy',
+      category: 'Information Security',
+      summary: 'Mandates least privilege, phishing-resistant MFA, 24h termination revocation, and quarterly privileged access reviews.',
+      content:
+        '1. All production access requires documented manager approval.\n2. Terminated employees and contractors must be revoked within 24 hours.\n3. Privileged roles require quarterly recertification and MFA.',
+      version: 2,
+      status: 'PUBLISHED',
+      ownerId: adminId,
+      approvedAt: new Date(),
+      createdById: adminId,
+      controls: {
+        create: ['C-0003', 'C-0004', 'C-0006']
+          .map((ref) => cByRef.get(ref))
+          .filter(Boolean)
+          .map((c) => ({ tenantId, controlId: c.id })),
+      },
+    },
+  });
+
+  await prisma.policyException.create({
+    data: {
+      tenantId,
+      refId: 'WAIV-0001',
+      policyId: pol.id,
+      title: 'Legacy batch ERP service account MFA exemption',
+      justification: 'Scheduled overnight SFTP reconciliation service account does not support interactive FIDO2.',
+      compensatingControls: 'Restricted to static VPN egress IP, key-based SSH auth, and daily SIEM anomaly alerting.',
+      status: 'PENDING',
+      requesterId: owner.id,
+      expiresAt: new Date(Date.now() + 90 * 86400_000),
+    },
+  });
+
+  await prisma.tenantSequence.createMany({
+    data: [
+      { tenantId, name: 'engagement', value: 1 },
+      { tenantId, name: 'workpaper', value: 1 },
+      { tenantId, name: 'finding', value: 1 },
+      { tenantId, name: 'policy', value: 1 },
+      { tenantId, name: 'waiver', value: 1 },
+    ],
+    skipDuplicates: true,
+  });
+
+  console.log(`Added Phase 3 demo data (${eng.refId}, WP-0001, F-0001, ${pol.refId}, WAIV-0001).`);
+  return true;
+}
+
 async function main() {
   const existing = await prisma.user.findUnique({ where: { email: 'admin@acmeglobal.demo' } });
   if (existing) {
@@ -166,8 +276,9 @@ async function main() {
       prisma.risk.findMany({ where: { tenantId: existing.tenantId, archivedAt: null } }),
       prisma.control.findMany({ where: { tenantId: existing.tenantId } }),
     ]);
-    const added = await seedPhase2IfMissing(existing.tenantId, existing.id, users, risks, controls);
-    if (!added) console.log('Demo workspace already has Phase 1 & Phase 2 data (admin@acmeglobal.demo). Skipping.');
+    const added2 = await seedPhase2IfMissing(existing.tenantId, existing.id, users, risks, controls);
+    const added3 = await seedPhase3IfMissing(existing.tenantId, existing.id, users, controls);
+    if (!added2 && !added3) console.log('Demo workspace already has Phase 1, 2 & 3 data (admin@acmeglobal.demo). Skipping.');
     return;
   }
 
@@ -430,6 +541,7 @@ async function main() {
   await prisma.auditEvent.create({ data: { ...event, hash } });
 
   await seedPhase2IfMissing(tenant.id, admin.id, [admin, auditor, owner], risks, controls);
+  await seedPhase3IfMissing(tenant.id, admin.id, [admin, auditor, owner], controls);
 
   console.log('Seeded demo workspace: Acme Global Financial');
   console.log('  Admin:         admin@acmeglobal.demo');
