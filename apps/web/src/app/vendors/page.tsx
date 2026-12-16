@@ -13,6 +13,7 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { Modal } from '@/components/Modal';
 import { RatingBadge } from '@/components/RatingBadge';
+import { StatStrip } from '@/components/ui';
 import { ApiError, apiFetch, type VendorItem } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 
@@ -128,6 +129,7 @@ export default function VendorsPage() {
   return (
     <AppShell
       title="Third-Party / Vendor Risk Management (TPRM)"
+      subtitle="Criticality tiering, data-access classification, SOC 2 / ISO 27001 assurance, and 5-domain due-diligence scoring"
       actions={
         canWrite ? (
           <button
@@ -144,6 +146,15 @@ export default function VendorsPage() {
       }
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
+
+      <StatStrip
+        items={[
+          { label: 'Third-Party Vendors', value: vendors.length, sub: `${vendors.filter((v) => v.status === 'ACTIVE').length} active` },
+          { label: 'Tier 1 Critical', value: vendors.filter((v) => v.tier === 'TIER_1_CRITICAL').length, sub: 'DORA / key suppliers' },
+          { label: 'PII / Regulated Data', value: vendors.filter((v) => v.dataAccess === 'PII_REGULATED').length, sub: 'High sensitivity' },
+          { label: 'SOC 2 Verified', value: vendors.filter((v) => v.hasSoc2Report).length, sub: 'Report on file' },
+        ]}
+      />
 
       <div className="card">
         <div className="table-wrap">

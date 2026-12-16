@@ -14,6 +14,7 @@ import {
 } from '@controlmatrix/shared';
 import { AppShell } from '@/components/AppShell';
 import { Modal } from '@/components/Modal';
+import { SkeletonTable, StatStrip } from '@/components/ui';
 import {
   ApiError,
   apiFetch,
@@ -185,9 +186,18 @@ export default function IssuesPage() {
     return 'badge-neutral';
   }
 
+  const openCount = issues.filter((i) => i.status !== 'CLOSED' && i.status !== 'RISK_ACCEPTED').length;
+  const sdMwCount = issues.filter(
+    (i) =>
+      (i.severity === 'SIGNIFICANT_DEFICIENCY' || i.severity === 'MATERIAL_WEAKNESS') &&
+      i.status !== 'CLOSED',
+  ).length;
+  const overdueCount = issues.filter((i) => i.isOverdue).length;
+
   return (
     <AppShell
       title="Issues, Deficiencies & Remediation"
+      subtitle="ICFR & compliance deficiency classification, root-cause tracking, and milestone-gated closure"
       actions={
         canWrite ? (
           <button
@@ -204,6 +214,15 @@ export default function IssuesPage() {
       }
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
+
+      <StatStrip
+        items={[
+          { label: 'Open Issues', value: openCount, sub: `${issues.length} total logged` },
+          { label: 'SD / Material Weakness', value: sdMwCount, sub: 'High-severity open' },
+          { label: 'Overdue SLA', value: overdueCount, sub: 'Past target due date' },
+          { label: 'Closed / Remediated', value: issues.filter((i) => i.status === 'CLOSED').length, sub: 'Action plans verified' },
+        ]}
+      />
 
       <div className="card">
         <div className="row-between toolbar">
@@ -248,7 +267,7 @@ export default function IssuesPage() {
 
         <div className="table-wrap">
           {loading ? (
-            <div className="empty-state">Loading issues…</div>
+            <SkeletonTable rows={5} />
           ) : issues.length === 0 ? (
             <div className="empty-state">No issues or deficiencies logged.</div>
           ) : (

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { humanize, type PbcStatus } from '@controlmatrix/shared';
 import { AppShell } from '@/components/AppShell';
 import { Modal } from '@/components/Modal';
+import { StatStrip } from '@/components/ui';
 import {
   ApiError,
   apiFetch,
@@ -150,7 +151,8 @@ export default function EvidencePage() {
 
   return (
     <AppShell
-      title="Evidence Vault & PBC Requests"
+      title="Tamper-Evident Evidence Vault & PBC"
+      subtitle="Magic-byte verified, SHA-256 sealed audit artifacts stored outside web root with Provided-By-Client tracking"
       actions={
         canWrite ? (
           <>
@@ -180,6 +182,15 @@ export default function EvidencePage() {
       }
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
+
+      <StatStrip
+        items={[
+          { label: 'Sealed Artifacts', value: evidences.length, sub: 'SHA-256 verified' },
+          { label: 'Open PBC Requests', value: pbcs.filter((p) => p.status === 'OPEN' || p.status === 'REJECTED').length, sub: 'Awaiting upload' },
+          { label: 'Submitted PBCs', value: pbcs.filter((p) => p.status === 'SUBMITTED').length, sub: 'Ready for review' },
+          { label: 'Accepted PBCs', value: pbcs.filter((p) => p.status === 'ACCEPTED').length, sub: 'Evidence accepted' },
+        ]}
+      />
 
       <div className="stack">
         <div className="card">

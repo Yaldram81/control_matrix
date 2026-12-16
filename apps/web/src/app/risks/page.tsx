@@ -6,13 +6,16 @@ import {
   RISK_CATEGORIES,
   RISK_STATUSES,
   RISK_TREATMENTS,
+  riskReduction,
   type RiskCategory,
   type RiskStatus,
   type RiskTreatment,
 } from '@controlmatrix/shared';
 import { AppShell } from '@/components/AppShell';
+import { IconDownload, IconPlus, IconRisk } from '@/components/Icons';
 import { Modal } from '@/components/Modal';
 import { RatingBadge } from '@/components/RatingBadge';
+import { SkeletonTable, StatStrip, useToast } from '@/components/ui';
 import {
   ApiError,
   apiFetch,
@@ -58,6 +61,7 @@ const SAMPLE_RISK_CSV =
 
 export default function RisksPage() {
   const { can } = useAuth();
+  const { notify } = useToast();
   const canWrite = can('risk:write');
 
   const [risks, setRisks] = useState<RiskItem[]>([]);
@@ -162,8 +166,10 @@ export default function RisksPage() {
       };
       if (editing) {
         await apiFetch(`/risks/${editing.id}`, { method: 'PATCH', body: payload });
+        notify(`Updated ${editing.refId}`);
       } else {
         await apiFetch('/risks', { method: 'POST', body: payload });
+        notify('Created new risk in register');
       }
       setModalOpen(false);
       await load();
@@ -183,6 +189,7 @@ export default function RisksPage() {
     setSaving(true);
     try {
       await apiFetch(`/risks/${archiving.id}`, { method: 'DELETE' });
+      notify(`Archived ${archiving.refId}`);
       setArchiving(null);
       await load();
     } catch (err) {
@@ -212,13 +219,26 @@ export default function RisksPage() {
     }
   }
 
+  const criticalHigh = risks.filter((r) => {
+    const rating = r.residualRating ?? r.inherentRating;
+    return rating === 'CRITICAL' || rating === 'HIGH';
+  }).length;
+  const unmitigated = risks.filter((r) => (r._count?.controls ?? 0) === 0).length;
+  const reductions = risks
+    .map((r) => riskReduction(r.inherentScore, r.residualScore))
+    .filter((v): v is number => v !== null);
+  const avgReduction =
+    reductions.length > 0 ? `${Math.round(reductions.reduce((a, b) => a + b, 0) / reductions.length)}%` : '—';
+
   return (
     <AppShell
-      title="Risk Register"
+      title="Enterprise Risk Register"
+      subtitle="5×5 inherent-to-residual risk scoring, appetite tracking, and control mitigation coverage"
       actions={
         <>
           <a href="/api/rcm/export?scope=risks" className="btn">
-            Export CSV
+            <IconDownload size={15} />
+            <span>Export CSV</span>
           </a>
           {canWrite ? (
             <>
@@ -234,7 +254,8 @@ export default function RisksPage() {
                 Import CSV
               </button>
               <button type="button" className="btn btn-primary" onClick={openCreate}>
-                + New Risk
+                <IconPlus size={15} />
+                <span>New Risk</span>
               </button>
             </>
           ) : null}
@@ -242,6 +263,15 @@ export default function RisksPage() {
       }
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
+
+      <StatStrip
+        items={[
+          { label: 'Active Risks', value: risks.length, sub: 'In current view' },
+          { label: 'Critical & High', value: criticalHigh, sub: 'Net residual exposure' },
+          { label: 'Unmitigated', value: unmitigated, sub: 'Zero linked controls' },
+          { label: 'Avg Risk Reduction', value: avgReduction, sub: 'Inherent → Residual' },
+        ]}
+      />
 
       <div className="card">
         <div className="row-between toolbar">
@@ -286,9 +316,17 @@ export default function RisksPage() {
 
         <div className="table-wrap">
           {loading ? (
-            <div className="empty-state">Loading risks…</div>
+            <div className="card">
+              <SkeletonTable rows={6} />
+            </div>
           ) : risks.length === 0 ? (
-            <div className="empty-state">No risks match your filter.</div>
+            <div className="empty-state">
+              <div className="empty-icon">
+                <IconRisk size={20} />
+              </div>
+              <div className="empty-title">No risks match your current filter</div>
+              <div>Adjust your search/category filters or log a new enterprise risk.</div>
+            </div>
           ) : (
             <table className="table">
               <thead>
@@ -582,7 +620,7 @@ export default function RisksPage() {
         </form>
       </Modal>
 
-      <Modal title="Archive Risk" open={Boolean(archiving)} onClose={() => setArchiving(null)}>
+      <Modal title="Archive Risk" variant="dialog" open={Boolean(archiving)} onClose={() => setArchiving(null)}>
         <p>
           Archive <strong>{archiving?.refId}</strong> ({archiving?.title})? Archived risks remain in the audit trail.
         </p>

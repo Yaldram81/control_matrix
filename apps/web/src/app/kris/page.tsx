@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { Modal } from '@/components/Modal';
+import { StatStrip } from '@/components/ui';
 import {
   ApiError,
   apiFetch,
@@ -126,6 +127,7 @@ export default function KrisPage() {
   return (
     <AppShell
       title="Key Risk Indicators (KRIs)"
+      subtitle="Dynamic risk-appetite telemetry with automated Continuous Control Monitoring feeds"
       actions={
         canWrite ? (
           <button
@@ -142,6 +144,15 @@ export default function KrisPage() {
       }
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
+
+      <StatStrip
+        items={[
+          { label: 'Monitored KRIs', value: kris.length, sub: `${kris.filter((k) => k.monitorRule).length} CCM-bound` },
+          { label: 'Red Breaches', value: kris.filter((k) => k.status === 'RED').length, sub: 'Above Amber max' },
+          { label: 'Amber Warning', value: kris.filter((k) => k.status === 'AMBER').length, sub: 'Approaching limit' },
+          { label: 'Within Appetite', value: kris.filter((k) => k.status === 'GREEN').length, sub: 'Green status' },
+        ]}
+      />
 
       <div className="card">
         <div className="table-wrap">

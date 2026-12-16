@@ -92,6 +92,7 @@ export default function PortalPage() {
   return (
     <AppShell
       title="External Auditor Reliance Portal"
+      subtitle="Scoped, read-only reliance package backed by PostgreSQL Row-Level Security and SHA-256 proof"
       actions={
         canManage ? (
           <button

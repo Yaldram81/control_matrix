@@ -10,6 +10,7 @@ import {
 } from '@controlmatrix/shared';
 import { AppShell } from '@/components/AppShell';
 import { Modal } from '@/components/Modal';
+import { StatStrip } from '@/components/ui';
 import {
   ApiError,
   apiFetch,
@@ -222,7 +223,8 @@ export default function EngagementsPage() {
 
   return (
     <AppShell
-      title="Internal Audit Engagements"
+      title="Internal Audit Engagements & Workpapers"
+      subtitle="Risk-based annual audit plan, SoD-signed electronic workpapers, findings, and Board Pack reporting"
       actions={
         <>
           <a href="/api/engagements/board-pack" className="btn">
@@ -245,6 +247,27 @@ export default function EngagementsPage() {
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
       {banner ? <div className="alert alert-success">{banner}</div> : null}
+
+      <StatStrip
+        items={[
+          { label: 'Audit Engagements', value: engagements.length, sub: `${engagements.filter((e) => e.status === 'FIELDWORK').length} in fieldwork` },
+          {
+            label: 'Hours Logged',
+            value: `${engagements.reduce((a, e) => a + e.actualHours, 0)} / ${engagements.reduce((a, e) => a + e.budgetHours, 0)}h`,
+            sub: 'Actual vs budget',
+          },
+          {
+            label: 'Workpapers',
+            value: engagements.reduce((a, e) => a + (e._count?.workpapers ?? 0), 0),
+            sub: 'Electronic files',
+          },
+          {
+            label: 'Audit Findings',
+            value: engagements.reduce((a, e) => a + (e._count?.findings ?? 0), 0),
+            sub: 'IIA 5-attribute findings',
+          },
+        ]}
+      />
 
       <div className="card">
         <div className="table-wrap">

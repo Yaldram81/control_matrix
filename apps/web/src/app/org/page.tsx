@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { Modal } from '@/components/Modal';
+import { StatStrip } from '@/components/ui';
 import { ApiError, apiFetch, type OrgEntityItem, type TenantUser } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 
@@ -114,9 +115,13 @@ export default function OrgPage() {
     }
   }
 
+  const totalProcs = entities.reduce((a, e) => a + e.processes.length, 0);
+  const soxProcs = entities.reduce((a, e) => a + e.processes.filter((p) => p.inScopeSox).length, 0);
+
   return (
     <AppShell
-      title="Organisation & Process Hierarchy"
+      title="Organisation & Business Process Scope"
+      subtitle="Legal entities, geographic regions, and SOX / ICFR in-scope business processes"
       actions={
         canWrite ? (
           <>
@@ -147,6 +152,14 @@ export default function OrgPage() {
       }
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
+
+      <StatStrip
+        items={[
+          { label: 'Legal Entities', value: entities.length, sub: 'Business units' },
+          { label: 'Business Processes', value: totalProcs, sub: 'Mapped to entities' },
+          { label: 'In Scope for SOX', value: soxProcs, sub: 'ICFR materiality scope' },
+        ]}
+      />
 
       {loading ? (
         <div className="card">Loading hierarchy…</div>

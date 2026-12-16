@@ -17,7 +17,9 @@ import {
   type RuleSchedule,
 } from '@controlmatrix/shared';
 import { AppShell } from '@/components/AppShell';
+import { IconCcm, IconPlus } from '@/components/Icons';
 import { Modal } from '@/components/Modal';
+import { SegmentedTabs, SkeletonTable, StatStrip, useToast } from '@/components/ui';
 import {
   ApiError,
   apiFetch,
@@ -34,6 +36,7 @@ type Tab = 'rules' | 'exceptions' | 'connectors';
 
 export default function CcmPage() {
   const { can } = useAuth();
+  const { notify } = useToast();
   const canWrite = can('ccm:write');
 
   const [tab, setTab] = useState<Tab>('rules');
@@ -137,7 +140,9 @@ export default function CcmPage() {
       const snap = await apiFetch<{ recordCount: number; payloadHash: string }>(`/ccm/connectors/${id}/sync`, {
         method: 'POST',
       });
-      setBanner(`Synced ${snap.recordCount} normalized record(s) — SHA-256 ${snap.payloadHash.slice(0, 14)}…`);
+      const msg = `Synced ${snap.recordCount} normalized record(s) — SHA-256 ${snap.payloadHash.slice(0, 14)}…`;
+      setBanner(msg);
+      notify(msg);
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Sync failed');
@@ -180,9 +185,11 @@ export default function CcmPage() {
         run: { recordsEvaluated: number; exceptionCount: number; passRate: number; resultHash: string };
         newExceptions: number;
       }>(`/ccm/rules/${rule.id}/run`, { method: 'POST' });
+      const msg = `Executed ${rule.refId}: ${res.run.recordsEvaluated} evaluated, ${res.run.exceptionCount} exception(s), health ${res.run.passRate}%`;
       setBanner(
-        `Executed ${rule.refId}: ${res.run.recordsEvaluated} evaluated, ${res.run.exceptionCount} exception(s) (${res.newExceptions} new), health ${res.run.passRate}% — Lineage ${res.run.resultHash.slice(0, 12)}…`,
+        `${msg} — Lineage ${res.run.resultHash.slice(0, 12)}…`,
       );
+      notify(msg);
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Rule execution failed');
@@ -221,7 +228,9 @@ export default function CcmPage() {
     setBanner(null);
     try {
       const issue = await apiFetch<{ refId: string }>(`/ccm/exceptions/${ex.id}/escalate`, { method: 'POST' });
-      setBanner(`Escalated ${ex.refId} to Issue ${issue.refId} for formal remediation.`);
+      const msg = `Escalated ${ex.refId} to Issue ${issue.refId} for formal remediation.`;
+      setBanner(msg);
+      notify(msg);
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Escalation failed');
@@ -231,10 +240,16 @@ export default function CcmPage() {
   }
 
   const openExCount = exceptions.filter((e) => e.status === 'OPEN' || e.status === 'INVESTIGATING').length;
+  const measured = rules.filter((r) => r.lastHealth !== null);
+  const avgHealth =
+    measured.length > 0
+      ? `${Math.round(measured.reduce((acc, r) => acc + (r.lastHealth ?? 0), 0) / measured.length)}%`
+      : '—';
 
   return (
     <AppShell
       title="Continuous Control Monitoring (CCM)"
+      subtitle="Automated analytics over hash-sealed ERP, IAM, HRIS, ITSM, and Cloud data snapshots"
       actions={
         canWrite ? (
           <>
@@ -246,7 +261,8 @@ export default function CcmPage() {
                 setConnOpen(true);
               }}
             >
-              + Add Connector
+              <IconPlus size={15} />
+              <span>Add Connector</span>
             </button>
             <button
               type="button"
@@ -256,7 +272,8 @@ export default function CcmPage() {
                 setRuleOpen(true);
               }}
             >
-              + New CCM Rule
+              <IconCcm size={15} />
+              <span>New CCM Rule</span>
             </button>
           </>
         ) : null
@@ -265,35 +282,30 @@ export default function CcmPage() {
       {error ? <div className="alert alert-error">{error}</div> : null}
       {banner ? <div className="alert alert-success">{banner}</div> : null}
 
-      <div className="row toolbar">
-        <button
-          type="button"
-          className={`btn${tab === 'rules' ? ' btn-primary' : ''}`}
-          onClick={() => setTab('rules')}
-        >
-          Monitor Rules ({rules.length})
-        </button>
-        <button
-          type="button"
-          className={`btn${tab === 'exceptions' ? ' btn-primary' : ''}`}
-          onClick={() => setTab('exceptions')}
-        >
-          Exception Queue ({openExCount} open)
-        </button>
-        <button
-          type="button"
-          className={`btn${tab === 'connectors' ? ' btn-primary' : ''}`}
-          onClick={() => setTab('connectors')}
-        >
-          Connectors &amp; Feeds ({connectors.length})
-        </button>
-      </div>
+      <StatStrip
+        items={[
+          { label: 'Active Monitors', value: rules.length, sub: 'Automated rules' },
+          { label: 'Avg Control Health', value: avgHealth, sub: 'Latest run pass rate' },
+          { label: 'Open Exceptions', value: openExCount, sub: 'Awaiting triage' },
+          { label: 'Data Connectors', value: connectors.length, sub: `${connectors.filter((c) => c.lastSyncAt).length} synced` },
+        ]}
+      />
+
+      <SegmentedTabs<Tab>
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'rules', label: 'Monitor Rules & Analytics', count: rules.length },
+          { id: 'exceptions', label: 'Exception Triage Queue', count: openExCount },
+          { id: 'connectors', label: 'Connectors & Data Feeds', count: connectors.length },
+        ]}
+      />
 
       {tab === 'rules' ? (
         <div className="card">
           <div className="table-wrap">
             {loading ? (
-              <div className="empty-state">Loading rules…</div>
+              <SkeletonTable rows={4} />
             ) : rules.length === 0 ? (
               <div className="empty-state">
                 No automated rules configured. Add a Connector, sync its feed, then create a CCM Rule linked to a Control.

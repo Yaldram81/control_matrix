@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ATTESTATION_TYPES, humanize, type AttestationType } from '@controlmatrix/shared';
 import { AppShell } from '@/components/AppShell';
 import { Modal } from '@/components/Modal';
+import { StatStrip } from '@/components/ui';
 import { ApiError, apiFetch, type AttestationCampaignItem, type TenantUser } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 
@@ -133,6 +134,7 @@ export default function AttestationsPage() {
   return (
     <AppShell
       title="Attestations & SOX 302 Sub-Certifications"
+      subtitle="Bottom-up executive & control-owner certifications sealed with SHA-256 digital signature digests"
       actions={
         canManage ? (
           <button
@@ -149,6 +151,27 @@ export default function AttestationsPage() {
       }
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
+
+      <StatStrip
+        items={[
+          { label: 'Active Campaigns', value: campaigns.filter((c) => c.status === 'ACTIVE').length, sub: `${campaigns.length} total` },
+          {
+            label: 'Total Sign-Offs',
+            value: campaigns.reduce((acc, c) => acc + c.stats.completed, 0),
+            sub: 'Cryptographically signed',
+          },
+          {
+            label: 'Pending Responses',
+            value: campaigns.reduce((acc, c) => acc + c.stats.pending, 0),
+            sub: 'Awaiting certification',
+          },
+          {
+            label: 'Disclosed Exceptions',
+            value: campaigns.reduce((acc, c) => acc + c.stats.exceptions, 0),
+            sub: 'Qualified / declined',
+          },
+        ]}
+      />
 
       {loading ? (
         <div className="card">Loading campaigns…</div>

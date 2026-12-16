@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { humanize, ROLES, type Role } from '@controlmatrix/shared';
 import { AppShell } from '@/components/AppShell';
 import { Modal } from '@/components/Modal';
+import { StatStrip } from '@/components/ui';
 import { ApiError, apiFetch, maskEmail, type TenantUser } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 
@@ -75,7 +76,8 @@ export default function UsersPage() {
 
   return (
     <AppShell
-      title="Users & Roles"
+      title="Users & Role-Based Access Control (RBAC)"
+      subtitle="Least-privilege role assignments, PII-masked directory, and instant session revocation on role/status change"
       actions={
         canManage ? (
           <button
@@ -92,6 +94,15 @@ export default function UsersPage() {
       }
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
+
+      <StatStrip
+        items={[
+          { label: 'Total Accounts', value: users.length, sub: `${users.filter((u) => u.isActive).length} active` },
+          { label: 'Administrators', value: users.filter((u) => u.role === 'ADMIN').length, sub: 'Full tenant control' },
+          { label: 'Internal Auditors', value: users.filter((u) => u.role === 'AUDITOR').length, sub: 'Testing & audit' },
+          { label: 'External Guests', value: users.filter((u) => u.role === 'EXTERNAL_AUDITOR').length, sub: 'Portal-only scope' },
+        ]}
+      />
 
       <div className="card">
         <div className="table-wrap">

@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { humanize } from '@controlmatrix/shared';
 import { AppShell } from '@/components/AppShell';
+import { SegmentedTabs, useToast } from '@/components/ui';
 import {
   ApiError,
   apiFetch,
@@ -44,6 +45,7 @@ const SAMPLE_PROMPTS = [
 
 export default function AiAssistantPage() {
   const { can } = useAuth();
+  const { notify } = useToast();
 
   const [tab, setTab] = useState<'query' | 'draft' | 'map'>('query');
   const [risks, setRisks] = useState<RiskItem[]>([]);
@@ -136,7 +138,9 @@ export default function AiAssistantPage() {
       if (selectedRiskId) {
         await apiFetch(`/controls/${created.id}/risks`, { method: 'POST', body: { riskId: selectedRiskId } });
       }
-      setBanner(`Saved AI draft as ${created.refId} (status: DRAFT for human review).`);
+      const msg = `Saved AI draft as ${created.refId} (status: DRAFT for human review).`;
+      setBanner(msg);
+      notify(msg);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to save draft control');
     } finally {
@@ -171,7 +175,9 @@ export default function AiAssistantPage() {
         method: 'POST',
         body: { requirementId },
       });
-      setBanner(`Approved and mapped ${label} to ${mapRes?.controlRef}.`);
+      const msg = `Approved and mapped ${label} to ${mapRes?.controlRef}.`;
+      setBanner(msg);
+      notify(msg);
       setMapRes((prev) =>
         prev ? { ...prev, suggestions: prev.suggestions.filter((s) => s.requirementId !== requirementId) } : prev,
       );
@@ -181,7 +187,10 @@ export default function AiAssistantPage() {
   }
 
   return (
-    <AppShell title="Responsible-AI GRC Assistant">
+    <AppShell
+      title="Responsible-AI GRC Copilot"
+      subtitle="Tenant-isolated RAG intelligence, control procedure drafting, and standard mapping (ISO/IEC 42001 governed)"
+    >
       <div className="alert alert-success">
         <strong>ISO 42001 Guardrails Active:</strong> Strictly tenant-isolated (zero external training on your data),
         every output is labelled AI-generated with source citations, requires human approval before modifying GRC
@@ -191,29 +200,15 @@ export default function AiAssistantPage() {
       {error ? <div className="alert alert-error">{error}</div> : null}
       {banner ? <div className="alert alert-success">{banner}</div> : null}
 
-      <div className="row toolbar">
-        <button
-          type="button"
-          className={`btn${tab === 'query' ? ' btn-primary' : ''}`}
-          onClick={() => setTab('query')}
-        >
-          Natural-Language GRC Query
-        </button>
-        <button
-          type="button"
-          className={`btn${tab === 'draft' ? ' btn-primary' : ''}`}
-          onClick={() => setTab('draft')}
-        >
-          Draft Control &amp; Test Procedures
-        </button>
-        <button
-          type="button"
-          className={`btn${tab === 'map' ? ' btn-primary' : ''}`}
-          onClick={() => setTab('map')}
-        >
-          Auto-Suggest Framework Mappings
-        </button>
-      </div>
+      <SegmentedTabs<'query' | 'draft' | 'map'>
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'query', label: 'Natural-Language GRC Query' },
+          { id: 'draft', label: 'Draft Control & Test Procedures' },
+          { id: 'map', label: 'Auto-Suggest Framework Mappings' },
+        ]}
+      />
 
       {tab === 'query' ? (
         <div className="stack">

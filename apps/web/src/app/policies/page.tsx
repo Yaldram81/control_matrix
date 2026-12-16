@@ -4,11 +4,13 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { humanize, POLICY_STATUSES, type PolicyStatus } from '@controlmatrix/shared';
 import { AppShell } from '@/components/AppShell';
 import { Modal } from '@/components/Modal';
+import { SegmentedTabs, StatStrip, useToast } from '@/components/ui';
 import { ApiError, apiFetch, type PolicyItem, type WaiverItem } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 
 export default function PoliciesPage() {
   const { user, can } = useAuth();
+  const { notify } = useToast();
   const canWrite = can('policy:write');
 
   const [tab, setTab] = useState<'policies' | 'waivers'>('policies');
@@ -117,15 +119,20 @@ export default function PoliciesPage() {
     setError(null);
     try {
       await apiFetch(`/policies/waivers/${id}/decide`, { method: 'POST', body: { status } });
+      notify(`Waiver ${status.toLowerCase()}`);
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to decide waiver');
     }
   }
 
+  const pendingWaivers = waivers.filter((w) => w.status === 'PENDING').length;
+  const publishedCount = policies.filter((p) => p.status === 'PUBLISHED').length;
+
   return (
     <AppShell
       title="Policy Management & Exception Waivers"
+      subtitle="Versioned corporate policy lifecycle, control enforcement links, and SoD-governed exception waivers"
       actions={
         <>
           <button
@@ -157,22 +164,22 @@ export default function PoliciesPage() {
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
 
-      <div className="row toolbar">
-        <button
-          type="button"
-          className={`btn${tab === 'policies' ? ' btn-primary' : ''}`}
-          onClick={() => setTab('policies')}
-        >
-          Policies ({policies.length})
-        </button>
-        <button
-          type="button"
-          className={`btn${tab === 'waivers' ? ' btn-primary' : ''}`}
-          onClick={() => setTab('waivers')}
-        >
-          Waivers &amp; Exceptions ({waivers.filter((w) => w.status === 'PENDING').length} pending)
-        </button>
-      </div>
+      <StatStrip
+        items={[
+          { label: 'Total Policies', value: policies.length, sub: `${publishedCount} published` },
+          { label: 'Pending Waivers', value: pendingWaivers, sub: 'Awaiting SoD decision' },
+          { label: 'Approved Waivers', value: waivers.filter((w) => w.status === 'APPROVED').length, sub: 'Time-bounded' },
+        ]}
+      />
+
+      <SegmentedTabs<'policies' | 'waivers'>
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'policies', label: 'Governance Policies', count: policies.length },
+          { id: 'waivers', label: 'Waivers & Exceptions', count: pendingWaivers },
+        ]}
+      />
 
       {tab === 'policies' ? (
         <div className="card">

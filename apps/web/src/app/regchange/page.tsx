@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { humanize, REG_CHANGE_STATUSES, type RegChangeStatus } from '@controlmatrix/shared';
 import { AppShell } from '@/components/AppShell';
+import { StatStrip } from '@/components/ui';
 import { ApiError, apiFetch, type RegUpdateItem } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 
@@ -59,7 +60,8 @@ export default function RegChangePage() {
 
   return (
     <AppShell
-      title="Regulatory Change Management Feed"
+      title="Regulatory Change Management Horizon"
+      subtitle="Curated global regulatory & standard change feed mapped to your Common Control Framework"
       actions={
         canWrite ? (
           <button type="button" className="btn btn-primary" disabled={syncing} onClick={() => void syncFeed()}>
@@ -70,6 +72,15 @@ export default function RegChangePage() {
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
       {banner ? <div className="alert alert-success">{banner}</div> : null}
+
+      <StatStrip
+        items={[
+          { label: 'Tracked Mandates', value: items.length, sub: 'Global horizon' },
+          { label: 'Critical / High Impact', value: items.filter((i) => i.impactLevel === 'CRITICAL' || i.impactLevel === 'HIGH').length, sub: 'Priority review' },
+          { label: 'Applicable / Assessing', value: items.filter((i) => i.status === 'APPLICABLE' || i.status === 'ASSESSING').length, sub: 'In scope' },
+          { label: 'Implemented', value: items.filter((i) => i.status === 'IMPLEMENTED').length, sub: 'Controls updated' },
+        ]}
+      />
 
       <div className="card">
         <div className="table-wrap">

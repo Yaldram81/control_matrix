@@ -14,6 +14,7 @@ import {
 } from '@controlmatrix/shared';
 import { AppShell } from '@/components/AppShell';
 import { Modal } from '@/components/Modal';
+import { SkeletonTable, StatStrip, useToast } from '@/components/ui';
 import {
   ApiError,
   apiFetch,
@@ -27,6 +28,7 @@ import { useAuth } from '@/lib/auth-context';
 
 export default function TestsPage() {
   const { user, can } = useAuth();
+  const { notify } = useToast();
   const canWrite = can('test:write');
   const canReview = can('test:review');
 
@@ -188,6 +190,7 @@ export default function TestsPage() {
         method: 'POST',
         body: { decision, reviewNotes: reviewNotes || undefined },
       });
+      notify(decision === 'APPROVE' ? `Signed off & locked ${reviewModal.refId}` : `Returned ${reviewModal.refId} for rework`);
       const id = reviewModal.id;
       setReviewModal(null);
       setReviewNotes('');
@@ -261,9 +264,14 @@ export default function TestsPage() {
     return 'badge-neutral';
   }
 
+  const approvedCount = tests.filter((t) => t.status === 'APPROVED').length;
+  const inReviewCount = tests.filter((t) => t.status === 'IN_REVIEW').length;
+  const effectiveCount = tests.filter((t) => t.status === 'APPROVED' && t.conclusion === 'EFFECTIVE').length;
+
   return (
     <AppShell
-      title="Control Testing & Sampling"
+      title="Control Testing & AICPA Sampling"
+      subtitle="Test of Design (ToD) & Operating Effectiveness (ToE) workpapers with reproducible seeded sampling and SoD sign-off"
       actions={
         canWrite ? (
           <button
@@ -281,6 +289,19 @@ export default function TestsPage() {
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
 
+      <StatStrip
+        items={[
+          { label: 'Total Workpapers', value: tests.length, sub: 'ToD & ToE tests' },
+          { label: 'Awaiting SoD Review', value: inReviewCount, sub: 'Independent sign-off' },
+          { label: 'Approved & Locked', value: approvedCount, sub: 'Immutable workpapers' },
+          {
+            label: 'Effective Pass Rate',
+            value: approvedCount ? `${Math.round((effectiveCount / approvedCount) * 100)}%` : '—',
+            sub: 'Of signed-off tests',
+          },
+        ]}
+      />
+
       <div className="card">
         <div className="row-between toolbar">
           <input
@@ -296,7 +317,7 @@ export default function TestsPage() {
 
         <div className="table-wrap">
           {loading ? (
-            <div className="empty-state">Loading control tests…</div>
+            <SkeletonTable rows={5} />
           ) : tests.length === 0 ? (
             <div className="empty-state">No control tests created yet.</div>
           ) : (

@@ -13,7 +13,9 @@ import {
   type ControlType,
 } from '@controlmatrix/shared';
 import { AppShell } from '@/components/AppShell';
+import { IconControl, IconDownload, IconPlus } from '@/components/Icons';
 import { Modal } from '@/components/Modal';
+import { SkeletonTable, StatStrip, useToast } from '@/components/ui';
 import {
   ApiError,
   apiFetch,
@@ -61,6 +63,7 @@ const SAMPLE_CONTROL_CSV =
 
 export default function ControlsPage() {
   const { can } = useAuth();
+  const { notify } = useToast();
   const canWrite = can('control:write');
 
   const [controls, setControls] = useState<ControlItem[]>([]);
@@ -212,8 +215,10 @@ export default function ControlsPage() {
       };
       if (editing) {
         await apiFetch(`/controls/${editing.id}`, { method: 'PATCH', body: payload });
+        notify(`Updated ${editing.refId}`);
       } else {
         await apiFetch('/controls', { method: 'POST', body: payload });
+        notify('Added control to library');
       }
       setModalOpen(false);
       await load();
@@ -271,13 +276,20 @@ export default function ControlsPage() {
     }
   }
 
+  const activeCount = controls.filter((c) => c.status === 'ACTIVE').length;
+  const keyCount = controls.filter((c) => c.isKey).length;
+  const automatedCount = controls.filter((c) => c.nature === 'AUTOMATED').length;
+  const totalMappings = controls.reduce((acc, c) => acc + (c._count?.requirements ?? 0), 0);
+
   return (
     <AppShell
-      title="Control Library & RCM"
+      title="Control Library & Risk-Control Matrix"
+      subtitle="Harmonised Common Control Framework mapped across enterprise risks and compliance standards"
       actions={
         <>
           <a href="/api/rcm/export?scope=rcm" className="btn">
-            Export RCM (CSV)
+            <IconDownload size={15} />
+            <span>Export RCM (CSV)</span>
           </a>
           {canWrite ? (
             <>
@@ -293,7 +305,8 @@ export default function ControlsPage() {
                 Import CSV
               </button>
               <button type="button" className="btn btn-primary" onClick={openCreate}>
-                + New Control
+                <IconPlus size={15} />
+                <span>New Control</span>
               </button>
             </>
           ) : null}
@@ -301,6 +314,19 @@ export default function ControlsPage() {
       }
     >
       {error ? <div className="alert alert-error">{error}</div> : null}
+
+      <StatStrip
+        items={[
+          { label: 'Controls in View', value: controls.length, sub: `${activeCount} active` },
+          { label: 'Key Controls', value: keyCount, sub: 'SOX / primary assurance' },
+          {
+            label: 'Automation Ratio',
+            value: controls.length ? `${Math.round((automatedCount / controls.length) * 100)}%` : '0%',
+            sub: `${automatedCount} automated`,
+          },
+          { label: 'Standard Mappings', value: totalMappings, sub: 'Cross-framework links' },
+        ]}
+      />
 
       <div className="card">
         <div className="row-between toolbar">
@@ -345,9 +371,17 @@ export default function ControlsPage() {
 
         <div className="table-wrap">
           {loading ? (
-            <div className="empty-state">Loading controls…</div>
+            <div className="card">
+              <SkeletonTable rows={6} />
+            </div>
           ) : controls.length === 0 ? (
-            <div className="empty-state">No controls defined yet.</div>
+            <div className="empty-state">
+              <div className="empty-icon">
+                <IconControl size={20} />
+              </div>
+              <div className="empty-title">No controls match your filter</div>
+              <div>Create a new control or import your existing Risk-Control Matrix CSV.</div>
+            </div>
           ) : (
             <table className="table">
               <thead>
